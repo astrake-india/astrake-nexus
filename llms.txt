@@ -1,0 +1,66 @@
+# @astrake/licensing & astrake-license-guard (v0.2.0)
+
+> Multi-product RFC 8032 Ed25519 air-gapped licensing SDK, SMBIOS + OS Machine ID hardware binding, multi-anchor HMAC clock-rollback guard, Rust verification crate, and AI agent development tooling.
+
+## Packages & Crates
+- npm: `@astrake/licensing` (CLI: `astrake-license`)
+- npm (dev MCP): `@astrake/nexus-mcp` (binary: `astrake-nexus-mcp`)
+- crates.io: `astrake-license-guard`
+
+## Verified TypeScript Exports (`45`)
+- `EntitlementFieldSchema`
+- `EntitlementOptionSchema`
+- `FileAnchorStore`
+- `LicenseEngine`
+- `MemoryAnchorStore`
+- `OsAnchorStore`
+- `ProductLicenseManifestSchema`
+- `buildDefaultManifest`
+- `buildDomainSigningMessage`
+- `buildEntitlementValidator`
+- `canonicalSortValue`
+- `canonicalizeJson`
+- `collectHardwareFingerprint`
+- `collectRawHardwareIds`
+- `computeAnchorHmac`
+- `computeHardwareFingerprintFromRaw`
+- `computeNoBoardFingerprint`
+- `createEd25519PublicKeyFromHex`
+- `decodeLicenseToken`
+- `decodeRequestToken`
+- `defineProductLicenseManifest`
+- `deriveEd25519PublicKeyHex`
+- `encodeLicenseToken`
+- `encodeRequestToken`
+- `extractCapacityUnits`
+- `formatRustPublicKeyModule`
+- `fromBase64Url`
+- `generateEd25519KeyPair`
+- `inspectAnyToken`
+- `isPlaceholderHwId`
+- `issueSignedLicense`
+- `loadManifestFile`
+- `normalizeOptionValues`
+- `parseIsoUtcSecs`
+- `parseSmbiosType1Uuid`
+- `readWindowsSmbiosUuidNative`
+- `runLicenseDoctor`
+- `scaffoldLicensingFiles`
+- `signCanonicalPayload`
+- `syncMultiAnchors`
+- `toBase64Url`
+- `validateEntitlementsForManifest`
+- `verifyAnchorState`
+- `verifyCanonicalPayload`
+- `writeFileAtomic`
+
+## CLI Commands (`astrake-license`)
+- `astrake-license init --product <code> [--rust] [--dir <path>] [--json]`
+- `astrake-license verify [--manifest ./astrake.product.json] (--license <file> | --token <token>) [--json]`
+- `astrake-license inspect <token-or-file> [--json]`
+- `astrake-license dev-token [--manifest ./astrake.product.json] [--entitlements <json>] [--json]`
+- `astrake-license doctor [--dir <path>] [--manifest <path>] [--json]`
+
+## Security Invariants
+- Private Ed25519 signing keys MUST NEVER enter source control or published packages.
+- `@astrake/nexus-mcp` strictly blocks access to private signing keys, `.key.enc`, `.pem`, and passphrases.

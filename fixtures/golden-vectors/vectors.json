@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "canonicalSample": {
+    "input": {
+      "z": "last",
+      "a": 1,
+      "nested": {
+        "d": [
+          3,
+          {
+            "b": true,
+            "a": null
+          }
+        ],
+        "c": "ok"
+      }
+    },
+    "expectedCanonical": "{\"a\":1,\"nested\":{\"c\":\"ok\",\"d\":[3,{\"a\":null,\"b\":true}]},\"z\":\"last\"}"
+  },
+  "hardwareFingerprint": {
+    "osId": "win-machine-guid-1234",
+    "boardId": "ABCDEF01-2345-6789-ABCD-EF0123456789",
+    "expectedOsIdHash": "3596bef57552bbdd905b80cac3376522b14b432ed2e886c381007820242a9df7",
+    "expectedBoardHash": "a2c32bb95ffbdff0db5d6739db16abc5c4eb62164badd0ab109a029b13f1ca91",
+    "expectedStationFingerprint": "077f3069b4d342ff0a2b95b280f99f58f008911590e08fc388422c72ef17ae40"
+  },
+  "anchorHmac": {
+    "stationFingerprint": "077f3069b4d342ff0a2b95b280f99f58f008911590e08fc388422c72ef17ae40",
+    "publicKeyHex": "f8603c00e94778186c1349fca5ec04fcb1d5fbddca34550a738d909e3a6eab3e",
+    "firstSeenUtc": 1780228800,
+    "highWaterUtc": 1780315200,
+    "trialBurned": false,
+    "consumedTrialIds": [
+      "SMP-TRIAL-2",
+      "SMP-TRIAL-1"
+    ],
+    "expectedHmac": "c983e4af3b496da52cc3ff1d6e80befd18e75b7c2a7eb3dcb3ba9d93ffec07e5"
+  },
+  "signedLicense": {
+    "productCode": "sample",
+    "domainPrefix": "ASTRAKE-SAMPLE-LICENSE-V1:",
+    "requestPrefix": "SMPREQ1",
+    "licensePrefix": "SMPLIC1",
+    "publicKeyHex": "f8603c00e94778186c1349fca5ec04fcb1d5fbddca34550a738d909e3a6eab3e",
+    "nowUtc": 1780315200,
+    "compactToken": "SMPLIC1.eyJmb3JtYXRWZXJzaW9uIjoxLCJwcm9kdWN0Q29kZSI6InNhbXBsZSIsInBheWxvYWQiOnsicHJvZHVjdENvZGUiOiJzYW1wbGUiLCJsaWNlbnNlSWQiOiJTTVAtMjAyNjA2MDEtR09MREVOMDEiLCJsaWNlbnNlVHlwZSI6InN1YnNjcmlwdGlvbiIsImN1c3RvbWVyTmFtZSI6IkdvbGRlbiBDb3JwIiwib3JnSGFzaCI6Ijk5YmYyNzYyY2E5ZDlhYWIzYWNiMDRmYzMyYjViZjhmOTI3MWM2OWE4ZjE0NGY4NTUzNDFiZDNiNGU5NDZkYzIiLCJzdGF0aW9uRmluZ2VycHJpbnQiOiIwNzdmMzA2OWI0ZDM0MmZmMGEyYjk1YjI4MGY5OWY1OGYwMDg5MTE1OTBlMDhmYzM4ODQyMmM3MmVmMTdhZTQwIiwib3NJZEhhc2giOiIzNTk2YmVmNTc1NTJiYmRkOTA1YjgwY2FjMzM3NjUyMmIxNGI0MzJlZDJlODg2YzM4MTAwNzgyMDI0MmE5ZGY3IiwiYm9hcmRIYXNoIjoiYTJjMzJiYjk1ZmZiZGZmMGRiNWQ2NzM5ZGIxNmFiYzVjNGViNjIxNjRiYWRkMGFiMTA5YTAyOWIxM2YxY2E5MSIsImlzc3VlZEF0IjoiMjAyNi0wNi0wMVQxMjowMDowMC4wMDBaIiwibm90QmVmb3JlIjoiMjAyNi0wNi0wMVQxMTo1NTowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wNi0wMVQxMjowMDowMC4wMDBaIiwibWluQXBwVmVyc2lvbiI6IjAuMS4wIiwiZW50aXRsZW1lbnRzIjp7Im1heFVuaXRzIjo0MiwidGllciI6IlBSTyJ9fSwic2lnbmF0dXJlIjoid0tsMHhvN0JDZjd5VHN1YTFTR2JLWGVTVGloZDE3RGUvKzBRTnRaRVBwcUxiSkZ5UjJ3RlZ1azVNSXo0b29lR25lT0U5Rk9lanc2amI1OUthai9TQXc9PSJ9",
+    "signedFile": {
+      "formatVersion": 1,
+      "productCode": "sample",
+      "payload": {
+        "productCode": "sample",
+        "licenseId": "SMP-20260601-GOLDEN01",
+        "licenseType": "subscription",
+        "customerName": "Golden Corp",
+        "orgHash": "99bf2762ca9d9aab3acb04fc32b5bf8f9271c69a8f144f855341bd3b4e946dc2",
+        "stationFingerprint": "077f3069b4d342ff0a2b95b280f99f58f008911590e08fc388422c72ef17ae40",
+        "osIdHash": "3596bef57552bbdd905b80cac3376522b14b432ed2e886c381007820242a9df7",
+        "boardHash": "a2c32bb95ffbdff0db5d6739db16abc5c4eb62164badd0ab109a029b13f1ca91",
+        "issuedAt": "2026-06-01T12:00:00.000Z",
+        "notBefore": "2026-06-01T11:55:00.000Z",
+        "expiresAt": "2027-06-01T12:00:00.000Z",
+        "minAppVersion": "0.1.0",
+        "entitlements": {
+          "maxUnits": 42,
+          "tier": "PRO"
+        }
+      },
+      "signature": "wKl0xo7BCf7yTsua1SGbKXeSTihd17De/+0QNtZEPpqLbJFyR2wFVuk5MIz4ooeGneOE9FOejw6jb59Kaj/SAw=="
+    }
+  }
+}

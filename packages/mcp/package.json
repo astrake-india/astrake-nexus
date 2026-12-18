@@ -1,0 +1,52 @@
+{
+  "name": "@astrake/nexus-mcp",
+  "version": "0.2.0",
+  "description": "Sandboxed local developer MCP server for @astrake/licensing & astrake-nexus (manifest validation, scaffolding, doctor checks, dev test vectors — zero access to production private keys).",
+  "author": "Astrake India <office@astrake.com>",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "astrake-nexus-mcp": "./dist/src/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/astrake-india/astrake-nexus.git",
+    "directory": "packages/mcp"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "llms.txt",
+    "llms-full.txt"
+  ],
+  "scripts": {
+    "prepack": "bun -e \"for (const [src, dst] of [['../../LICENSE','LICENSE'],['../../README.md','README.md'],['../../llms.txt','llms.txt'],['../../llms-full.txt','llms-full.txt']]) await Bun.write(dst, await Bun.file(src).text())\"",
+    "postpack": "bun -e \"import { unlinkSync } from 'node:fs'; for (const f of ['LICENSE','README.md','llms.txt','llms-full.txt']) { try { unlinkSync(f) } catch {} }\"",
+    "build": "bun -e \"import { rmSync } from 'node:fs'; try { rmSync('dist', { recursive: true }) } catch {} \" && tsc -p tsconfig.build.json && bun build ./src/index.ts ./src/bin.ts --outdir ./dist/src --target bun --packages external",
+    "check": "tsc -p ./tsconfig.json --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@astrake/licensing": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "^5.9.3"
+  }
+}

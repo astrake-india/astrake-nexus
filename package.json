@@ -1,0 +1,33 @@
+{
+  "name": "astrake-nexus-workspace",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Multi-product RFC 8032 Ed25519 air-gapped licensing SDK, Rust license guard, and local dev MCP tools.",
+  "author": "Astrake India <office@astrake.com>",
+  "license": "MIT",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "bun run ./tools/build.ts",
+    "check": "bun run ./tools/check.ts",
+    "typecheck": "bun run ./tools/check.ts",
+    "test": "bun test --jobs=1",
+    "test:rust": "cargo test --workspace",
+    "gen-llms": "bun run ./tools/gen-llms.ts",
+    "gen-llms:check": "bun run ./tools/gen-llms.ts --check",
+    "emit-schemas": "bun run ./tools/emit-schemas.ts",
+    "verify-vectors": "bun run ./tools/verify-vectors.ts",
+    "audit:surface": "bun run ./tools/audit-public-surface.ts",
+    "validate": "bun run ./tools/validate.ts",
+    "version:sync": "bun run ./tools/version.ts",
+    "changelog": "bun run ./tools/changelog.ts",
+    "release:prep": "bun run ./tools/version.ts && bun run ./tools/changelog.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "^5.9.3"
+  }
+}

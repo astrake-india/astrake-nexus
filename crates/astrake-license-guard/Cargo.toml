@@ -1,0 +1,24 @@
+[package]
+name = "astrake-license-guard"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+authors = ["Astrake India <office@astrake.com>"]
+description = "Multi-product RFC 8032 Ed25519 air-gapped license guard with SMBIOS+OS hardware fingerprinting and multi-anchor HMAC clock-tamper detection."
+repository = "https://github.com/astrake-india/astrake-nexus"
+homepage = "https://github.com/astrake-india/astrake-nexus"
+documentation = "https://docs.rs/astrake-license-guard"
+readme = "README.md"
+keywords = ["licensing", "ed25519", "smbios", "anti-tamper", "astrake"]
+categories = ["authentication", "cryptography"]
+
+[dependencies]
+base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
+hmac = "0.12"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winreg = "0.52"

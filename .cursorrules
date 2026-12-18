@@ -1,0 +1,1 @@
+Follow AGENTS.md and .agents/rules/*.md. Use Bun (never npm/pnpm/yarn) and Cargo. Never hardcode product-specific logic or commit private keys. Run `bun run validate` after edits.

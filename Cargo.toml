@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/astrake-license-guard",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+authors = ["Astrake India <office@astrake.com>"]
+repository = "https://github.com/astrake-india/astrake-nexus"
+homepage = "https://github.com/astrake-india/astrake-nexus"

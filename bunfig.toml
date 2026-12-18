@@ -1,0 +1,9 @@
+[install]
+exact = false
+save = true
+linker = "hoisted"
+
+[test]
+root = "."
+jobs = 1
+timeout = 30000

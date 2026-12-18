@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://astrake.com/schemas/signed-license.schema.json",
+  "title": "Astrake Signed License Envelope",
+  "type": "object",
+  "required": [
+    "formatVersion",
+    "productCode",
+    "payload",
+    "signature"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "productCode": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "signature": {
+      "type": "string",
+      "minLength": 64
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "productCode",
+        "licenseId",
+        "licenseType",
+        "customerName",
+        "orgHash",
+        "stationFingerprint",
+        "osIdHash",
+        "boardHash",
+        "issuedAt",
+        "notBefore",
+        "expiresAt",
+        "minAppVersion",
+        "entitlements"
+      ],
+      "properties": {
+        "productCode": {
+          "type": "string"
+        },
+        "licenseId": {
+          "type": "string"
+        },
+        "licenseType": {
+          "enum": [
+            "trial",
+            "subscription",
+            "perpetual"
+          ]
+        },
+        "customerName": {
+          "type": "string"
+        },
+        "orgHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "stationFingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "osIdHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "boardHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notBefore": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "minAppVersion": {
+          "type": "string"
+        },
+        "entitlements": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

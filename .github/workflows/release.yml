@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: Validate · Pack · Publish (npm OIDC & crates.io OIDC)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Setup Node (npm OIDC Trusted Publishing)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Ensure latest npm CLI
+        run: npm install -g npm@latest
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Sync versions
+        run: bun run version:sync
+
+      - name: Run full validation pipeline
+        run: bun run validate
+
+      - name: Extract version
+        id: ver
+        run: echo "version=$(cat VERSION | tr -d '[:space:]')" >> $GITHUB_OUTPUT
+
+      - name: Pack npm tarballs
+        run: |
+          (cd packages/licensing && bun pm pack)
+          (cd packages/mcp && bun pm pack)
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.ver.outputs.version }}"
+          name: "v${{ steps.ver.outputs.version }}"
+          files: |
+            packages/licensing/*.tgz
+            packages/mcp/*.tgz
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish @astrake/licensing to npm (OIDC)
+        working-directory: packages/licensing
+        run: |
+          tgz="$(ls -1 ./*.tgz | head -n 1)"
+          if ! npm publish "$tgz" --provenance --access public; then
+            npm stage publish "$tgz" --provenance --access public
+          fi
+          rm -f ./*.tgz
+
+      - name: Publish @astrake/nexus-mcp to npm (OIDC)
+        working-directory: packages/mcp
+        run: |
+          tgz="$(ls -1 ./*.tgz | head -n 1)"
+          if ! npm publish "$tgz" --provenance --access public; then
+            npm stage publish "$tgz" --provenance --access public
+          fi
+          rm -f ./*.tgz
+
+      - name: Authenticate crates.io via OIDC
+        uses: rust-lang/crates-io-auth-action@v1
+        id: crates_auth
+        continue-on-error: true
+
+      - name: Publish astrake-license-guard to crates.io (OIDC)
+        if: steps.crates_auth.outputs.token != ''
+        run: cargo publish -p astrake-license-guard
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates_auth.outputs.token }}

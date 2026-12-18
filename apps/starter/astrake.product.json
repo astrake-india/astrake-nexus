@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "productCode": "starter",
+  "displayName": "Astrake Starter Product",
+  "domainPrefix": "ASTRAKE-STARTER-LICENSE-V1:",
+  "requestPrefix": "STRREQ1",
+  "licensePrefix": "STRLIC1",
+  "fileExtension": ".strlic",
+  "requestExtension": ".strreq",
+  "clientCodePrefix": "STR",
+  "clientTypes": ["COMMERCIAL", "ENTERPRISE"],
+  "publicKeyHex": "0000000000000000000000000000000000000000000000000000000000000000",
+  "maxTrialDays": 15,
+  "clockToleranceSecs": 3600,
+  "minAppVersion": "0.1.0",
+  "capacityUnitLabel": "Units",
+  "capacityEntitlementKey": "maxUnits",
+  "entitlementSchema": [
+    {
+      "key": "maxUnits",
+      "label": "Max Units",
+      "type": "integer",
+      "required": true,
+      "min": 1,
+      "max": 1000,
+      "defaultValue": 10
+    },
+    {
+      "key": "tier",
+      "label": "Tier",
+      "type": "enum",
+      "required": true,
+      "options": ["STANDARD", "ENTERPRISE"],
+      "defaultValue": "STANDARD"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+*.tgz
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.turbo/
+tools/scratch/
+*.key.enc
+*.pem

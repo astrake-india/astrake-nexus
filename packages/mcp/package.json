@@ -1,6 +1,6 @@
 {
   "name": "@astrake/nexus-mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Sandboxed local developer MCP server for @astrake/licensing & astrake-nexus (manifest validation, scaffolding, doctor checks, dev test vectors — zero access to production private keys).",
   "author": "Astrake India <office@astrake.com>",
   "license": "MIT",

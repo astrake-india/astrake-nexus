@@ -22,6 +22,8 @@ pub struct ProductLicenseConfig {
     pub public_key_bytes: [u8; 32],
     pub max_trial_days: i64,
     pub clock_tolerance_secs: i64,
+    pub subscription_grace_days: i64,
+    pub post_grace_read_only: bool,
 }
 
 impl ProductLicenseConfig {
@@ -62,7 +64,19 @@ impl ProductLicenseConfig {
             public_key_bytes: bytes,
             max_trial_days: 15,
             clock_tolerance_secs: 3600,
+            subscription_grace_days: 0,
+            post_grace_read_only: false,
         })
+    }
+
+    pub fn with_subscription_grace_days(mut self, days: i64) -> Self {
+        self.subscription_grace_days = days.clamp(0, 90);
+        self
+    }
+
+    pub fn with_post_grace_read_only(mut self, read_only: bool) -> Self {
+        self.post_grace_read_only = read_only;
+        self
     }
 }
 
@@ -106,6 +120,9 @@ pub struct LicenseEvaluation<T = Value> {
     pub expires_at: Option<String>,
     pub trial_ends_at: Option<String>,
     pub days_remaining: i64,
+    pub read_only: bool,
+    pub grace_ends_at: Option<String>,
+    pub grace_days_remaining: i64,
     pub clock_tampered: bool,
     pub trial_burned: bool,
     pub station_fingerprint: String,
@@ -152,6 +169,28 @@ pub fn parse_iso8601_utc_secs(raw: &str) -> Option<i64> {
     let days = era * 146_097 + doe - 719_468;
 
     Some(days * 86_400 + hour * 3_600 + min * 60 + sec)
+}
+
+/// Formats Unix seconds into an ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SS.000Z`).
+pub fn format_iso8601_utc_secs(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let hour = rem / 3_600;
+    let min = (rem % 3_600) / 60;
+    let sec = rem % 60;
+
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if month <= 2 { 1 } else { 0 };
+
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}.000Z")
 }
 
 pub fn decode_license_input<T: DeserializeOwned>(
@@ -300,6 +339,9 @@ impl LicenseGuard {
                     expires_at: None,
                     trial_ends_at: None,
                     days_remaining: 0,
+                    read_only: false,
+                    grace_ends_at: None,
+                    grace_days_remaining: 0,
                     clock_tampered: false,
                     trial_burned: true,
                     station_fingerprint: fp.station_fingerprint,
@@ -322,6 +364,9 @@ impl LicenseGuard {
                     expires_at: None,
                     trial_ends_at: None,
                     days_remaining: 0,
+                    read_only: false,
+                    grace_ends_at: None,
+                    grace_days_remaining: 0,
                     clock_tampered: sync.clock_tampered,
                     trial_burned: true,
                     station_fingerprint: fp.station_fingerprint,
@@ -347,6 +392,9 @@ impl LicenseGuard {
                 expires_at: None,
                 trial_ends_at: None,
                 days_remaining: days_rem,
+                read_only: false,
+                grace_ends_at: None,
+                grace_days_remaining: 0,
                 clock_tampered: false,
                 trial_burned: false,
                 station_fingerprint: fp.station_fingerprint,
@@ -369,6 +417,9 @@ impl LicenseGuard {
                         expires_at: None,
                         trial_ends_at: None,
                         days_remaining: 0,
+                        read_only: false,
+                        grace_ends_at: None,
+                        grace_days_remaining: 0,
                         clock_tampered: false,
                         trial_burned: false,
                         station_fingerprint: fp.station_fingerprint,
@@ -405,6 +456,9 @@ impl LicenseGuard {
                 expires_at: signed_val.payload.expires_at,
                 trial_ends_at: None,
                 days_remaining: 0,
+                read_only: false,
+                grace_ends_at: None,
+                grace_days_remaining: 0,
                 clock_tampered: false,
                 trial_burned: true,
                 station_fingerprint: fp.station_fingerprint,
@@ -426,6 +480,9 @@ impl LicenseGuard {
             expires_at: p.expires_at.clone(),
             trial_ends_at: None,
             days_remaining: 0,
+            read_only: false,
+            grace_ends_at: None,
+            grace_days_remaining: 0,
             clock_tampered: sync.clock_tampered,
             trial_burned,
             station_fingerprint: fp.station_fingerprint.clone(),
@@ -558,6 +615,9 @@ impl LicenseGuard {
                     expires_at: p.expires_at.clone(),
                     trial_ends_at: p.expires_at.clone(),
                     days_remaining: days_rem,
+                    read_only: false,
+                    grace_ends_at: None,
+                    grace_days_remaining: 0,
                     clock_tampered: false,
                     trial_burned: false,
                     station_fingerprint: fp.station_fingerprint,
@@ -575,39 +635,133 @@ impl LicenseGuard {
                         )
                     }
                 };
-                if now_utc > exp_utc {
-                    return fail(
-                        "expired",
-                        "Subscription license expired".to_string(),
-                        effective_trial_burned,
-                    );
+                let grace_days = self.config.subscription_grace_days.clamp(0, 90);
+                let grace_secs = grace_days * 86_400;
+                let grace_ends_utc = exp_utc + grace_secs;
+                let grace_ends_iso = if grace_secs > 0 {
+                    Some(format_iso8601_utc_secs(grace_ends_utc))
+                } else {
+                    None
+                };
+
+                if now_utc <= exp_utc {
+                    if recovering_from_tamper {
+                        write_recovered_anchor(
+                            &self.stores,
+                            now_utc,
+                            issued_utc,
+                            audit_floor_utc,
+                            &fp,
+                            &pubkey_hex,
+                        );
+                    }
+                    let days_rem = ((exp_utc - now_utc + 86_399) / 86_400).max(0);
+                    return LicenseEvaluation {
+                        valid: true,
+                        status: "active".to_string(),
+                        product_code: self.config.product_code.clone(),
+                        license_type: Some("subscription".to_string()),
+                        license_id: Some(p.license_id.clone()),
+                        customer_name: Some(p.customer_name.clone()),
+                        entitlements: Some(typed_entitlements),
+                        expires_at: p.expires_at.clone(),
+                        trial_ends_at: None,
+                        days_remaining: days_rem,
+                        read_only: false,
+                        grace_ends_at: grace_ends_iso,
+                        grace_days_remaining: grace_days,
+                        clock_tampered: false,
+                        trial_burned: effective_trial_burned,
+                        station_fingerprint: fp.station_fingerprint,
+                        reason: format!("Subscription active ({days_rem}d remaining)"),
+                    };
                 }
-                if recovering_from_tamper {
-                    write_recovered_anchor(
-                        &self.stores,
-                        now_utc,
-                        issued_utc,
-                        audit_floor_utc,
-                        &fp,
-                        &pubkey_hex,
-                    );
+
+                if grace_secs > 0 && now_utc <= grace_ends_utc {
+                    if recovering_from_tamper {
+                        write_recovered_anchor(
+                            &self.stores,
+                            now_utc,
+                            issued_utc,
+                            audit_floor_utc,
+                            &fp,
+                            &pubkey_hex,
+                        );
+                    }
+                    let grace_rem = ((grace_ends_utc - now_utc + 86_399) / 86_400).max(1);
+                    return LicenseEvaluation {
+                        valid: true,
+                        status: "grace_period".to_string(),
+                        product_code: self.config.product_code.clone(),
+                        license_type: Some("subscription".to_string()),
+                        license_id: Some(p.license_id.clone()),
+                        customer_name: Some(p.customer_name.clone()),
+                        entitlements: Some(typed_entitlements),
+                        expires_at: p.expires_at.clone(),
+                        trial_ends_at: None,
+                        days_remaining: 0,
+                        read_only: false,
+                        grace_ends_at: grace_ends_iso,
+                        grace_days_remaining: grace_rem,
+                        clock_tampered: false,
+                        trial_burned: effective_trial_burned,
+                        station_fingerprint: fp.station_fingerprint,
+                        reason: format!("Subscription in grace period ({grace_rem}d remaining)"),
+                    };
                 }
-                let days_rem = ((exp_utc - now_utc + 86_399) / 86_400).max(0);
+
+                if self.config.post_grace_read_only {
+                    if recovering_from_tamper {
+                        return fail(
+                            "tampered",
+                            "License anti-tamper anchor verification failed".to_string(),
+                            true,
+                        );
+                    }
+                    return LicenseEvaluation {
+                        valid: false,
+                        status: "expired_read_only".to_string(),
+                        product_code: self.config.product_code.clone(),
+                        license_type: Some("subscription".to_string()),
+                        license_id: Some(p.license_id.clone()),
+                        customer_name: Some(p.customer_name.clone()),
+                        entitlements: Some(typed_entitlements),
+                        expires_at: p.expires_at.clone(),
+                        trial_ends_at: None,
+                        days_remaining: 0,
+                        read_only: true,
+                        grace_ends_at: grace_ends_iso.or_else(|| p.expires_at.clone()),
+                        grace_days_remaining: 0,
+                        clock_tampered: false,
+                        trial_burned: effective_trial_burned,
+                        station_fingerprint: fp.station_fingerprint,
+                        reason: "Subscription license and grace period expired (read-only mode)"
+                            .to_string(),
+                    };
+                }
+
                 LicenseEvaluation {
-                    valid: true,
-                    status: "active".to_string(),
+                    valid: false,
+                    status: "expired".to_string(),
                     product_code: self.config.product_code.clone(),
                     license_type: Some("subscription".to_string()),
                     license_id: Some(p.license_id.clone()),
                     customer_name: Some(p.customer_name.clone()),
-                    entitlements: Some(typed_entitlements),
+                    entitlements: None,
                     expires_at: p.expires_at.clone(),
                     trial_ends_at: None,
-                    days_remaining: days_rem,
+                    days_remaining: 0,
+                    read_only: false,
+                    grace_ends_at: grace_ends_iso,
+                    grace_days_remaining: 0,
                     clock_tampered: false,
                     trial_burned: effective_trial_burned,
                     station_fingerprint: fp.station_fingerprint,
-                    reason: format!("Subscription active ({days_rem}d remaining)"),
+                    reason: if grace_secs > 0 {
+                        "Subscription license and grace period expired".to_string()
+                    } else {
+                        "Subscription license expired (zero grace period)".to_string()
+                    },
                 }
             }
             "perpetual" => {
@@ -639,6 +793,9 @@ impl LicenseGuard {
                     expires_at: None,
                     trial_ends_at: None,
                     days_remaining: 36500,
+                    read_only: false,
+                    grace_ends_at: None,
+                    grace_days_remaining: 0,
                     clock_tampered: false,
                     trial_burned: effective_trial_burned,
                     station_fingerprint: fp.station_fingerprint,

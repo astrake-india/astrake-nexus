@@ -213,6 +213,36 @@ export class MemoryAnchorStore implements AnchorStore {
   }
 }
 
+export interface CallbackAnchorStoreOptions {
+  read: () => Promise<string | string[] | null | undefined> | string | string[] | null | undefined;
+  write: (jsonStr: string, state: AnchorState) => Promise<void> | void;
+}
+
+export class CallbackAnchorStore implements AnchorStore {
+  constructor(private readonly opts: CallbackAnchorStoreOptions) {}
+
+  async readAnchors(): Promise<string[]> {
+    try {
+      const res = await this.opts.read();
+      if (!res) return [];
+      if (Array.isArray(res)) {
+        return res.filter((s): s is string => typeof s === 'string' && s.trim().length > 0);
+      }
+      return typeof res === 'string' && res.trim().length > 0 ? [res] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async writeAnchor(jsonStr: string, state: AnchorState): Promise<void> {
+    try {
+      await this.opts.write(jsonStr, state);
+    } catch {
+      // best-effort anchor write
+    }
+  }
+}
+
 export async function syncMultiAnchors(params: {
   stores: AnchorStore[];
   nowUtc: number;

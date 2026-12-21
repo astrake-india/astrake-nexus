@@ -15,7 +15,7 @@ import {
 } from '@astrake/licensing';
 import { z } from 'zod';
 
-export const NEXUS_MCP_VERSION = '0.2.1';
+export const NEXUS_MCP_VERSION = '0.3.0';
 
 export function assertSafeDevPath(rawPath: string): string {
   const norm = rawPath.replace(/\\/g, '/').toLowerCase();

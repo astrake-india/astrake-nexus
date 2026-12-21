@@ -26,7 +26,7 @@
   },
   "anchorHmac": {
     "stationFingerprint": "077f3069b4d342ff0a2b95b280f99f58f008911590e08fc388422c72ef17ae40",
-    "publicKeyHex": "f8603c00e94778186c1349fca5ec04fcb1d5fbddca34550a738d909e3a6eab3e",
+    "publicKeyHex": "262c4f7734736efd89d5ecbe0dd3d3f8cc04d859a935b49ae6b0d4b224b033cc",
     "firstSeenUtc": 1780228800,
     "highWaterUtc": 1780315200,
     "trialBurned": false,
@@ -34,16 +34,16 @@
       "SMP-TRIAL-2",
       "SMP-TRIAL-1"
     ],
-    "expectedHmac": "c983e4af3b496da52cc3ff1d6e80befd18e75b7c2a7eb3dcb3ba9d93ffec07e5"
+    "expectedHmac": "324e4d1f91dc24ccd107912b3b2f9c6cb129f37f26ac1d8fc9fabae0dad7cb03"
   },
   "signedLicense": {
     "productCode": "sample",
     "domainPrefix": "ASTRAKE-SAMPLE-LICENSE-V1:",
     "requestPrefix": "SMPREQ1",
     "licensePrefix": "SMPLIC1",
-    "publicKeyHex": "f8603c00e94778186c1349fca5ec04fcb1d5fbddca34550a738d909e3a6eab3e",
+    "publicKeyHex": "262c4f7734736efd89d5ecbe0dd3d3f8cc04d859a935b49ae6b0d4b224b033cc",
     "nowUtc": 1780315200,
-    "compactToken": "SMPLIC1.eyJmb3JtYXRWZXJzaW9uIjoxLCJwcm9kdWN0Q29kZSI6InNhbXBsZSIsInBheWxvYWQiOnsicHJvZHVjdENvZGUiOiJzYW1wbGUiLCJsaWNlbnNlSWQiOiJTTVAtMjAyNjA2MDEtR09MREVOMDEiLCJsaWNlbnNlVHlwZSI6InN1YnNjcmlwdGlvbiIsImN1c3RvbWVyTmFtZSI6IkdvbGRlbiBDb3JwIiwib3JnSGFzaCI6Ijk5YmYyNzYyY2E5ZDlhYWIzYWNiMDRmYzMyYjViZjhmOTI3MWM2OWE4ZjE0NGY4NTUzNDFiZDNiNGU5NDZkYzIiLCJzdGF0aW9uRmluZ2VycHJpbnQiOiIwNzdmMzA2OWI0ZDM0MmZmMGEyYjk1YjI4MGY5OWY1OGYwMDg5MTE1OTBlMDhmYzM4ODQyMmM3MmVmMTdhZTQwIiwib3NJZEhhc2giOiIzNTk2YmVmNTc1NTJiYmRkOTA1YjgwY2FjMzM3NjUyMmIxNGI0MzJlZDJlODg2YzM4MTAwNzgyMDI0MmE5ZGY3IiwiYm9hcmRIYXNoIjoiYTJjMzJiYjk1ZmZiZGZmMGRiNWQ2NzM5ZGIxNmFiYzVjNGViNjIxNjRiYWRkMGFiMTA5YTAyOWIxM2YxY2E5MSIsImlzc3VlZEF0IjoiMjAyNi0wNi0wMVQxMjowMDowMC4wMDBaIiwibm90QmVmb3JlIjoiMjAyNi0wNi0wMVQxMTo1NTowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wNi0wMVQxMjowMDowMC4wMDBaIiwibWluQXBwVmVyc2lvbiI6IjAuMS4wIiwiZW50aXRsZW1lbnRzIjp7Im1heFVuaXRzIjo0MiwidGllciI6IlBSTyJ9fSwic2lnbmF0dXJlIjoid0tsMHhvN0JDZjd5VHN1YTFTR2JLWGVTVGloZDE3RGUvKzBRTnRaRVBwcUxiSkZ5UjJ3RlZ1azVNSXo0b29lR25lT0U5Rk9lanc2amI1OUthai9TQXc9PSJ9",
+    "compactToken": "SMPLIC1.eyJmb3JtYXRWZXJzaW9uIjoxLCJwcm9kdWN0Q29kZSI6InNhbXBsZSIsInBheWxvYWQiOnsicHJvZHVjdENvZGUiOiJzYW1wbGUiLCJsaWNlbnNlSWQiOiJTTVAtMjAyNjA2MDEtR09MREVOMDEiLCJsaWNlbnNlVHlwZSI6InN1YnNjcmlwdGlvbiIsImN1c3RvbWVyTmFtZSI6IkdvbGRlbiBDb3JwIiwib3JnSGFzaCI6Ijk5YmYyNzYyY2E5ZDlhYWIzYWNiMDRmYzMyYjViZjhmOTI3MWM2OWE4ZjE0NGY4NTUzNDFiZDNiNGU5NDZkYzIiLCJzdGF0aW9uRmluZ2VycHJpbnQiOiIwNzdmMzA2OWI0ZDM0MmZmMGEyYjk1YjI4MGY5OWY1OGYwMDg5MTE1OTBlMDhmYzM4ODQyMmM3MmVmMTdhZTQwIiwib3NJZEhhc2giOiIzNTk2YmVmNTc1NTJiYmRkOTA1YjgwY2FjMzM3NjUyMmIxNGI0MzJlZDJlODg2YzM4MTAwNzgyMDI0MmE5ZGY3IiwiYm9hcmRIYXNoIjoiYTJjMzJiYjk1ZmZiZGZmMGRiNWQ2NzM5ZGIxNmFiYzVjNGViNjIxNjRiYWRkMGFiMTA5YTAyOWIxM2YxY2E5MSIsImlzc3VlZEF0IjoiMjAyNi0wNi0wMVQxMjowMDowMC4wMDBaIiwibm90QmVmb3JlIjoiMjAyNi0wNi0wMVQxMTo1NTowMC4wMDBaIiwiZXhwaXJlc0F0IjoiMjAyNy0wNi0wMVQxMjowMDowMC4wMDBaIiwibWluQXBwVmVyc2lvbiI6IjAuMS4wIiwiZW50aXRsZW1lbnRzIjp7Im1heFVuaXRzIjo0MiwidGllciI6IlBSTyJ9fSwic2lnbmF0dXJlIjoiQVJIbkRlY0s2U25CV0hKb0dWVTJvNXN0Sk5nR1VxZm40Yjk0K1E2YUF1R2d6M2U4SG1GYlduZjVLT2VFSVpNUTJnTi9mamxFd3lFWE96T3EwY0VlQmc9PSJ9",
     "signedFile": {
       "formatVersion": 1,
       "productCode": "sample",
@@ -65,7 +65,65 @@
           "tier": "PRO"
         }
       },
-      "signature": "wKl0xo7BCf7yTsua1SGbKXeSTihd17De/+0QNtZEPpqLbJFyR2wFVuk5MIz4ooeGneOE9FOejw6jb59Kaj/SAw=="
+      "signature": "ARHnDecK6SnBWHJoGVU2o5stJNgGUqfn4b94+Q6aAuGgz3e8HmFbWnf5KOeEIZMQ2gN/fjlEwyEXOzOq0cEeBg=="
     }
-  }
+  },
+  "subscriptionGraceCases": [
+    {
+      "name": "subscription_in_grace_30d",
+      "subscriptionGraceDays": 30,
+      "postGraceMode": "read_only",
+      "nowUtc": 1812715200,
+      "priorHighWaterUtc": null,
+      "expectedValid": true,
+      "expectedStatus": "grace_period",
+      "expectedReadOnly": false,
+      "expectedGraceEndsAt": "2027-07-01T12:00:00.000Z",
+      "expectedGraceDaysRemaining": 20,
+      "expectedHasEntitlements": true,
+      "expectedClockTampered": false
+    },
+    {
+      "name": "subscription_post_grace_read_only",
+      "subscriptionGraceDays": 30,
+      "postGraceMode": "read_only",
+      "nowUtc": 1814529600,
+      "priorHighWaterUtc": null,
+      "expectedValid": false,
+      "expectedStatus": "expired_read_only",
+      "expectedReadOnly": true,
+      "expectedGraceEndsAt": "2027-07-01T12:00:00.000Z",
+      "expectedGraceDaysRemaining": 0,
+      "expectedHasEntitlements": true,
+      "expectedClockTampered": false
+    },
+    {
+      "name": "subscription_post_grace_block_default",
+      "subscriptionGraceDays": 0,
+      "postGraceMode": "block",
+      "nowUtc": 1811851260,
+      "priorHighWaterUtc": null,
+      "expectedValid": false,
+      "expectedStatus": "expired",
+      "expectedReadOnly": false,
+      "expectedGraceEndsAt": null,
+      "expectedGraceDaysRemaining": 0,
+      "expectedHasEntitlements": false,
+      "expectedClockTampered": false
+    },
+    {
+      "name": "subscription_grace_denied_on_clock_tamper",
+      "subscriptionGraceDays": 30,
+      "postGraceMode": "read_only",
+      "nowUtc": 1812715200,
+      "priorHighWaterUtc": 1813579200,
+      "expectedValid": false,
+      "expectedStatus": "clock_tampered",
+      "expectedReadOnly": false,
+      "expectedGraceEndsAt": null,
+      "expectedGraceDaysRemaining": 0,
+      "expectedHasEntitlements": false,
+      "expectedClockTampered": true
+    }
+  ]
 }

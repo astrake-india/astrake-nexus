@@ -48,6 +48,20 @@ interface GoldenVectors {
     compactToken: string;
     signedFile: Record<string, unknown>;
   };
+  subscriptionGraceCases: Array<{
+    name: string;
+    subscriptionGraceDays: number;
+    postGraceMode: 'block' | 'read_only';
+    nowUtc: number;
+    priorHighWaterUtc: number | null;
+    expectedValid: boolean;
+    expectedStatus: string;
+    expectedReadOnly: boolean;
+    expectedGraceEndsAt: string | null;
+    expectedGraceDaysRemaining: number;
+    expectedHasEntitlements: boolean;
+    expectedClockTampered: boolean;
+  }>;
 }
 
 function generateVectors(): GoldenVectors {
@@ -118,6 +132,9 @@ function generateVectors(): GoldenVectors {
     consumedTrialIds,
   );
 
+  const expUtc = Math.floor(Date.parse(issued.expiresAt!) / 1000);
+  const graceEnds30dIso = new Date((expUtc + 30 * 86_400) * 1000).toISOString();
+
   return {
     version: 1,
     canonicalSample: {
@@ -150,6 +167,64 @@ function generateVectors(): GoldenVectors {
       compactToken: issued.compactToken,
       signedFile: issued.signedFile as unknown as Record<string, unknown>,
     },
+    subscriptionGraceCases: [
+      {
+        name: 'subscription_in_grace_30d',
+        subscriptionGraceDays: 30,
+        postGraceMode: 'read_only',
+        nowUtc: expUtc + 10 * 86_400,
+        priorHighWaterUtc: null,
+        expectedValid: true,
+        expectedStatus: 'grace_period',
+        expectedReadOnly: false,
+        expectedGraceEndsAt: graceEnds30dIso,
+        expectedGraceDaysRemaining: 20,
+        expectedHasEntitlements: true,
+        expectedClockTampered: false,
+      },
+      {
+        name: 'subscription_post_grace_read_only',
+        subscriptionGraceDays: 30,
+        postGraceMode: 'read_only',
+        nowUtc: expUtc + 31 * 86_400,
+        priorHighWaterUtc: null,
+        expectedValid: false,
+        expectedStatus: 'expired_read_only',
+        expectedReadOnly: true,
+        expectedGraceEndsAt: graceEnds30dIso,
+        expectedGraceDaysRemaining: 0,
+        expectedHasEntitlements: true,
+        expectedClockTampered: false,
+      },
+      {
+        name: 'subscription_post_grace_block_default',
+        subscriptionGraceDays: 0,
+        postGraceMode: 'block',
+        nowUtc: expUtc + 60,
+        priorHighWaterUtc: null,
+        expectedValid: false,
+        expectedStatus: 'expired',
+        expectedReadOnly: false,
+        expectedGraceEndsAt: null,
+        expectedGraceDaysRemaining: 0,
+        expectedHasEntitlements: false,
+        expectedClockTampered: false,
+      },
+      {
+        name: 'subscription_grace_denied_on_clock_tamper',
+        subscriptionGraceDays: 30,
+        postGraceMode: 'read_only',
+        nowUtc: expUtc + 10 * 86_400,
+        priorHighWaterUtc: expUtc + 20 * 86_400,
+        expectedValid: false,
+        expectedStatus: 'clock_tampered',
+        expectedReadOnly: false,
+        expectedGraceEndsAt: null,
+        expectedGraceDaysRemaining: 0,
+        expectedHasEntitlements: false,
+        expectedClockTampered: true,
+      },
+    ],
   };
 }
 
@@ -214,8 +289,48 @@ async function verifyVectors(): Promise<void> {
     fingerprintOverride: fp,
   });
   const ev = await engine.evaluate(sl.compactToken);
-  if (!ev.valid || ev.status !== 'active') {
+  if (!ev.valid || ev.status !== 'active' || ev.readOnly !== false) {
     throw new Error(`Golden LicenseEngine evaluation failed: ${ev.status} (${ev.reason})`);
+  }
+
+  for (const gc of raw.subscriptionGraceCases ?? []) {
+    const gManifest = defineProductLicenseManifest({
+      ...manifest,
+      subscriptionGraceDays: gc.subscriptionGraceDays,
+      postGraceMode: gc.postGraceMode,
+    });
+    const store = new MemoryAnchorStore();
+    if (gc.priorHighWaterUtc !== null) {
+      const seedEngine = new LicenseEngine({
+        manifest: gManifest,
+        anchorStores: [store],
+        useOsAnchors: false,
+        nowSec: () => gc.priorHighWaterUtc!,
+        fingerprintOverride: fp,
+      });
+      await seedEngine.evaluate(sl.compactToken);
+    }
+    const gEngine = new LicenseEngine({
+      manifest: gManifest,
+      anchorStores: [store],
+      useOsAnchors: false,
+      nowSec: () => gc.nowUtc,
+      fingerprintOverride: fp,
+    });
+    const gEv = await gEngine.evaluate(sl.compactToken);
+    if (
+      gEv.valid !== gc.expectedValid ||
+      gEv.status !== gc.expectedStatus ||
+      gEv.readOnly !== gc.expectedReadOnly ||
+      gEv.graceEndsAt !== gc.expectedGraceEndsAt ||
+      gEv.graceDaysRemaining !== gc.expectedGraceDaysRemaining ||
+      Boolean(gEv.entitlements) !== gc.expectedHasEntitlements ||
+      gEv.clockTampered !== gc.expectedClockTampered
+    ) {
+      throw new Error(
+        `Grace vector "${gc.name}" mismatch: got ${JSON.stringify(gEv)} vs expected ${JSON.stringify(gc)}`,
+      );
+    }
   }
   console.log('Verified TS golden vectors successfully.');
 }

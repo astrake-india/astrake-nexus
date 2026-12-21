@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CallbackAnchorStore,
   FileAnchorStore,
   LicenseEngine,
   MemoryAnchorStore,
@@ -428,5 +429,175 @@ describe('@astrake/licensing', () => {
     expect(migratedAnchor.highWaterUtc).toBe(nowSec);
     expect(migratedAnchor.trialBurned).toBe(false);
     expect(migratedAnchor.consumedTrialIds).toEqual(oldTrialIds);
+  });
+
+  test('subscriptionGraceDays, postGraceMode (read_only vs block), CallbackAnchorStore, and security invariants', async () => {
+    const kp = generateEd25519KeyPair();
+    const fp = computeHardwareFingerprintFromRaw('os-grace-001', 'ABCDEF01-1111-2222-3333-444455556666');
+    const baseNowSec = Math.floor(Date.parse('2026-06-01T12:00:00.000Z') / 1000);
+    let clockSec = baseNowSec;
+
+    const graceReadOnlyManifest = defineProductLicenseManifest({
+      ...makeManifest(kp.publicKeyHex),
+      subscriptionGraceDays: 30,
+      postGraceMode: 'read_only',
+    });
+
+    // SQL-like async CallbackAnchorStore
+    let dbRow: string | null = null;
+    const cbStore = new CallbackAnchorStore({
+      read: async () => dbRow,
+      write: async (jsonStr) => {
+        dbRow = jsonStr;
+      },
+    });
+
+    const engine = new LicenseEngine({
+      manifest: graceReadOnlyManifest,
+      anchorStores: [cbStore],
+      useOsAnchors: false,
+      nowSec: () => clockSec,
+      fingerprintOverride: fp,
+    });
+
+    const { request } = engine.createLicenseRequest({
+      stationId: 'srv-01',
+      stationName: 'Clinical Node',
+      appVersion: '0.3.0',
+    });
+
+    const issued = issueSignedLicense({
+      manifest: graceReadOnlyManifest,
+      request,
+      licenseType: 'subscription',
+      customerName: 'Clinic One',
+      entitlements: {
+        maxUnits: 25,
+        tier: 'ENTERPRISE',
+        entitledModules: ['CORE', 'AUDIT'],
+      },
+      privateKey: kp.privateKey,
+      days: 30,
+      now: new Date(baseNowSec * 1000),
+    });
+
+    const expUtc = Math.floor(Date.parse(issued.expiresAt!) / 1000);
+    const expectedGraceEndsAt = new Date((expUtc + 30 * 86_400) * 1000).toISOString();
+
+    // 1. Active before expiry
+    const activeRes = await engine.evaluate(issued.compactToken);
+    expect(activeRes.valid).toBe(true);
+    expect(activeRes.status).toBe('active');
+    expect(activeRes.readOnly).toBe(false);
+    expect(activeRes.graceEndsAt).toBe(expectedGraceEndsAt);
+    expect(activeRes.graceDaysRemaining).toBe(30);
+    expect(dbRow).not.toBeNull();
+
+    // 2. Inside 30-day grace window (10 days past expiry -> 20 days remaining)
+    clockSec = expUtc + 10 * 86_400;
+    const graceRes = await engine.evaluate(issued.compactToken);
+    expect(graceRes.valid).toBe(true);
+    expect(graceRes.status).toBe('grace_period');
+    expect(graceRes.readOnly).toBe(false);
+    expect(graceRes.graceEndsAt).toBe(expectedGraceEndsAt);
+    expect(graceRes.graceDaysRemaining).toBe(20);
+    expect(graceRes.entitlements).toEqual({
+      maxUnits: 25,
+      tier: 'ENTERPRISE',
+      entitledModules: ['CORE', 'AUDIT'],
+      aiEnabled: false,
+    });
+
+    // 3. Past grace window with postGraceMode='read_only' -> expired_read_only preserving entitlements
+    clockSec = expUtc + 31 * 86_400;
+    const roRes = await engine.evaluate(issued.compactToken);
+    expect(roRes.valid).toBe(false);
+    expect(roRes.status).toBe('expired_read_only');
+    expect(roRes.readOnly).toBe(true);
+    expect(roRes.graceEndsAt).toBe(expectedGraceEndsAt);
+    expect(roRes.graceDaysRemaining).toBe(0);
+    expect(roRes.entitlements).toEqual({
+      maxUnits: 25,
+      tier: 'ENTERPRISE',
+      entitledModules: ['CORE', 'AUDIT'],
+      aiEnabled: false,
+    });
+
+    // 4. Rolling clock back into grace window MUST fail with clock_tampered (never grant grace or read_only)
+    clockSec = expUtc + 5 * 86_400;
+    const rolledRes = await engine.evaluate(issued.compactToken);
+    expect(rolledRes.valid).toBe(false);
+    expect(rolledRes.status).toBe('clock_tampered');
+    expect(rolledRes.readOnly).toBe(false);
+    expect(rolledRes.entitlements).toBeNull();
+
+    // 5. Corrupting anchor past grace window MUST return tampered (never grant expired_read_only)
+    const corruptStore = new MemoryAnchorStore('{corrupt');
+    const corruptRoEngine = new LicenseEngine({
+      manifest: graceReadOnlyManifest,
+      anchorStores: [corruptStore],
+      useOsAnchors: false,
+      nowSec: () => expUtc + 31 * 86_400,
+      fingerprintOverride: fp,
+    });
+    const corruptRoRes = await corruptRoEngine.evaluate(issued.compactToken);
+    expect(corruptRoRes.valid).toBe(false);
+    expect(corruptRoRes.status).toBe('tampered');
+    expect(corruptRoRes.readOnly).toBe(false);
+    expect(corruptRoRes.entitlements).toBeNull();
+    expect(corruptStore.current).toBe('{corrupt');
+
+    // 6. Corrupting anchor INSIDE grace window heals anchor with trialBurned=true
+    const corruptGraceStore = new MemoryAnchorStore('{corrupt');
+    const corruptGraceEngine = new LicenseEngine({
+      manifest: graceReadOnlyManifest,
+      anchorStores: [corruptGraceStore],
+      useOsAnchors: false,
+      nowSec: () => expUtc + 10 * 86_400,
+      fingerprintOverride: fp,
+    });
+    const healedGraceRes = await corruptGraceEngine.evaluate(issued.compactToken);
+    expect(healedGraceRes.valid).toBe(true);
+    expect(healedGraceRes.status).toBe('grace_period');
+    expect(healedGraceRes.trialBurned).toBe(true);
+    const healedAnchor = JSON.parse(corruptGraceStore.current!) as AnchorState;
+    expect(verifyAnchorState(healedAnchor, fp.stationFingerprint, kp.publicKeyHex)).toBe(true);
+    expect(healedAnchor.trialBurned).toBe(true);
+
+    // 7. Default manifest (subscriptionGraceDays=0, postGraceMode='block') strictly blocks on expiry
+    const defaultManifest = makeManifest(kp.publicKeyHex);
+    expect(defaultManifest.subscriptionGraceDays).toBe(0);
+    expect(defaultManifest.postGraceMode).toBe('block');
+    const strictEngine = new LicenseEngine({
+      manifest: defaultManifest,
+      anchorStores: [new MemoryAnchorStore()],
+      useOsAnchors: false,
+      nowSec: () => expUtc + 1,
+      fingerprintOverride: fp,
+    });
+    const strictRes = await strictEngine.evaluate(issued.compactToken);
+    expect(strictRes.valid).toBe(false);
+    expect(strictRes.status).toBe('expired');
+    expect(strictRes.readOnly).toBe(false);
+    expect(strictRes.graceEndsAt).toBeNull();
+    expect(strictRes.entitlements).toBeNull();
+
+    // 8. CallbackAnchorStore error resilience & array return
+    const resilientStore = new CallbackAnchorStore({
+      read: () => {
+        throw new Error('db offline');
+      },
+      write: () => {
+        throw new Error('db readonly');
+      },
+    });
+    expect(await resilientStore.readAnchors()).toEqual([]);
+    await resilientStore.writeAnchor('{}', {
+      firstSeenUtc: 0,
+      highWaterUtc: 0,
+      trialBurned: false,
+      consumedTrialIds: [],
+      hmac: '',
+    });
   });
 });

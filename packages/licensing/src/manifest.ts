@@ -45,6 +45,8 @@ export const ProductLicenseManifestSchema = z.object({
   legacyPublicKeysHex: z.array(z.string().regex(/^[0-9a-fA-F]{64}$/)).optional(),
   maxTrialDays: z.number().int().min(1).max(90).default(15),
   clockToleranceSecs: z.number().int().min(60).max(86400).default(3600),
+  subscriptionGraceDays: z.number().int().min(0).max(90).default(0),
+  postGraceMode: z.enum(['block', 'read_only']).default('block'),
   minAppVersion: z.string().min(1).default('0.1.0'),
   capacityUnitLabel: z.string().min(1).max(80).optional(),
   capacityEntitlementKey: z.string().min(1).max(64).optional(),

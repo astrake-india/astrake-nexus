@@ -26,12 +26,13 @@ Edit `astrake.product.json` to define:
 - `fileExtension` (e.g. `.applic`)
 - `clientTypes` (valid customer segments)
 - `capacityUnitLabel` & `capacityEntitlementKey`
+- `subscriptionGraceDays` (optional `0..90`, default `0`) & `postGraceMode` (`"block"` default or `"read_only"`) for products requiring opt-in post-expiry grace windows (`grace_period`) and module-scoped read-only preservation (`expired_read_only`)
 - `entitlementSchema` (typed `integer`, `string`, `boolean`, `enum`, `multi-select` fields)
 
 ## Step 3 — Wire Verification in Application Runtime
-- **TypeScript / Bun:** Instantiate `new LicenseEngine<MyEntitlements>({ manifest, dataDir })` using `defineProductLicenseManifest(rawManifest)`.
-- **Rust (optional):** Add `astrake-license-guard = "0.2"` to `Cargo.toml`, generate your public key constant, and call `LicenseGuard::new(ProductLicenseConfig::from_hex(...))`.
-- **UI Hooks:** Expose **Copy Request Code** (`engine.createLicenseRequest(...).token`) and **Paste / Upload License** (`engine.evaluate(rawInput, { isImportCheck: true })`).
+- **TypeScript / Bun:** Instantiate `new LicenseEngine<MyEntitlements>({ manifest, dataDir })` using `defineProductLicenseManifest(rawManifest)`. For SQL-backed server deployments, add a `CallbackAnchorStore({ read, write })` to `anchorStores` alongside `FileAnchorStore` / `OsAnchorStore` so a database row participates in multi-anchor HMAC clock-rollback detection.
+- **Rust (optional):** Add `astrake-license-guard = "0.3"` to `Cargo.toml`, generate your public key constant, and call `LicenseGuard::new(ProductLicenseConfig::from_hex(...)?.with_subscription_grace_days(...).with_post_grace_read_only(...))`.
+- **UI Hooks:** Expose **Copy Request Code** (`engine.createLicenseRequest(...).token`) and **Paste / Upload License** (`engine.evaluate(rawInput, { isImportCheck: true })`). Check `eval.status` (`active`, `grace_period`, `expired_read_only`, `expired`, `clock_tampered`, `tampered`) and `eval.readOnly` / `eval.graceDaysRemaining`.
 
 ## Step 4 — Test with Ephemeral Dev Vectors (Zero Production Keys)
 Generate valid ephemeral test tokens without touching production signing keys:

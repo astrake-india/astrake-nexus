@@ -1,4 +1,4 @@
-# @astrake/licensing & astrake-license-guard (v0.2.1)
+# @astrake/licensing & astrake-license-guard (v0.3.0)
 
 > Multi-product RFC 8032 Ed25519 air-gapped licensing SDK, SMBIOS + OS Machine ID hardware binding, multi-anchor HMAC clock-rollback guard, Rust verification crate, and AI agent development tooling.
 
@@ -7,7 +7,8 @@
 - npm (dev MCP): `@astrake/nexus-mcp` (binary: `astrake-nexus-mcp`)
 - crates.io: `astrake-license-guard`
 
-## Verified TypeScript Exports (`46`)
+## Verified TypeScript Exports (`47`)
+- `CallbackAnchorStore`
 - `EntitlementFieldSchema`
 - `EntitlementOptionSchema`
 - `FileAnchorStore`

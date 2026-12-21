@@ -1,6 +1,6 @@
 {
   "name": "astrake-nexus-workspace",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Multi-product RFC 8032 Ed25519 air-gapped licensing SDK, Rust license guard, and local dev MCP tools.",
   "author": "Astrake India <office@astrake.com>",

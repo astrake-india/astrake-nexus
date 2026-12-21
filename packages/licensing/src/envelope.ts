@@ -7,6 +7,8 @@ export type LicenseStatusCode =
   | 'trial_unactivated'
   | 'trial_active'
   | 'active'
+  | 'grace_period'
+  | 'expired_read_only'
   | 'expired'
   | 'clock_tampered'
   | 'hardware_mismatch'
@@ -77,6 +79,9 @@ export interface LicenseEvaluation<
   expiresAt: string | null;
   trialEndsAt: string | null;
   daysRemaining: number;
+  readOnly: boolean;
+  graceEndsAt: string | null;
+  graceDaysRemaining: number;
   clockTampered: boolean;
   trialBurned: boolean;
   stationFingerprint: string;

@@ -1,6 +1,7 @@
 use astrake_license_guard::{
-    canonicalize_json, compute_anchor_hmac, compute_fingerprint_from_raw, verify_anchor_hmac,
-    AnchorState, AnchorStore, HardwareFingerprint, LicenseGuard, ProductLicenseConfig,
+    canonicalize_json, compute_anchor_hmac, compute_fingerprint_from_raw, format_iso8601_utc_secs,
+    parse_iso8601_utc_secs, verify_anchor_hmac, AnchorState, AnchorStore, HardwareFingerprint,
+    LicenseGuard, ProductLicenseConfig,
 };
 use base64::engine::general_purpose::{STANDARD as B64_STD, URL_SAFE_NO_PAD as B64_URL};
 use base64::Engine;
@@ -288,4 +289,81 @@ fn anchor_recovery_and_legacy_key_migration() {
     assert_eq!(mig_anchor.high_water_utc, now_utc);
     assert!(!mig_anchor.trial_burned);
     assert_eq!(mig_anchor.consumed_trial_ids, old_trial_ids);
+}
+
+#[test]
+fn subscription_grace_read_only_and_tamper_invariants() {
+    let sk = SigningKey::from_bytes(&[33u8; 32]);
+    let pk_hex = key_hex(&sk.verifying_key().to_bytes());
+    let fp = compute_fingerprint_from_raw("rust-grace-os", Some("11223344-5566-7788-99AA-BBCCDDEEFF00"));
+
+    // Verify ISO-8601 format/parse roundtrip
+    let sample_ts = parse_iso8601_utc_secs("2027-07-01T12:00:00.000Z").unwrap();
+    assert_eq!(format_iso8601_utc_secs(sample_ts), "2027-07-01T12:00:00.000Z");
+    assert_eq!(format_iso8601_utc_secs(0), "1970-01-01T00:00:00.000Z");
+
+    let issued_at = "2026-06-01T12:00:00.000Z";
+    let expires_at = "2026-07-01T12:00:00.000Z";
+    let exp_utc = parse_iso8601_utc_secs(expires_at).unwrap();
+    let expected_grace_end = format_iso8601_utc_secs(exp_utc + 30 * 86_400);
+
+    let sub_tok = sign_token(
+        &sk,
+        "SMP-SUB-GRACE",
+        "subscription",
+        &fp,
+        issued_at,
+        Some(expires_at),
+    );
+
+    let cfg = ProductLicenseConfig::from_hex(
+        PRODUCT_CODE,
+        DOMAIN_PREFIX,
+        REQ_PREFIX,
+        LIC_PREFIX,
+        &pk_hex,
+    )
+    .expect("cfg")
+    .with_subscription_grace_days(30)
+    .with_post_grace_read_only(true);
+
+    // 1. Corrupt anchor INSIDE grace window -> heals with trial_burned = true
+    let shared_grace = SharedAnchorStore::with_value("{corrupt".to_string());
+    let guard_grace = LicenseGuard::with_stores(
+        cfg.clone(),
+        vec![Box::new(shared_grace.clone())],
+        Some(fp.clone()),
+    );
+    let ev_grace = guard_grace.evaluate::<SampleEntitlements>(
+        Some(&sub_tok),
+        Some(exp_utc + 5 * 86_400),
+        0,
+        false,
+    );
+    assert!(ev_grace.valid);
+    assert_eq!(ev_grace.status, "grace_period");
+    assert!(!ev_grace.read_only);
+    assert_eq!(ev_grace.grace_ends_at.as_deref(), Some(expected_grace_end.as_str()));
+    assert_eq!(ev_grace.grace_days_remaining, 25);
+    assert!(ev_grace.trial_burned);
+    assert_eq!(ev_grace.entitlements.unwrap().max_units, 16);
+
+    // 2. Corrupt anchor PAST grace window -> MUST return tampered (never unlock expired_read_only)
+    let shared_ro_tamper = SharedAnchorStore::with_value("{corrupt".to_string());
+    let guard_ro_tamper = LicenseGuard::with_stores(
+        cfg,
+        vec![Box::new(shared_ro_tamper.clone())],
+        Some(fp),
+    );
+    let ev_ro_tamper = guard_ro_tamper.evaluate::<SampleEntitlements>(
+        Some(&sub_tok),
+        Some(exp_utc + 31 * 86_400),
+        0,
+        false,
+    );
+    assert!(!ev_ro_tamper.valid);
+    assert_eq!(ev_ro_tamper.status, "tampered");
+    assert!(!ev_ro_tamper.read_only);
+    assert!(ev_ro_tamper.entitlements.is_none());
+    assert_eq!(shared_ro_tamper.get().as_deref(), Some("{corrupt"));
 }

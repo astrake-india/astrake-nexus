@@ -221,6 +221,19 @@ export class LicenseEngine<
         Boolean(opts.isImportCheck),
       );
       if (!recoveryResult.valid) {
+        if (recoveryResult.readOnly || recoveryResult.status === 'expired_read_only') {
+          return this.buildEvalResult('tampered', false, {
+            licenseType: p.licenseType,
+            licenseId: p.licenseId,
+            customerName: p.customerName,
+            orgHash: p.orgHash,
+            issuedAt: p.issuedAt,
+            expiresAt: p.expiresAt,
+            trialBurned: true,
+            fp,
+            reason: 'License anti-tamper anchor verification failed',
+          });
+        }
         return recoveryResult;
       }
 
@@ -385,22 +398,88 @@ export class LicenseEngine<
       if (expUtc === null) {
         return fail('invalid', 'Subscription license requires expiresAt');
       }
-      if (nowUtc > expUtc) {
-        return fail('expired', 'Subscription license expired (zero grace period)');
+      const graceDays = Math.max(0, Math.min(90, Math.trunc(this.manifest.subscriptionGraceDays ?? 0)));
+      const graceSec = graceDays * 86_400;
+      const graceEndsUtc = expUtc + graceSec;
+      const graceEndsIso = graceSec > 0 ? new Date(graceEndsUtc * 1000).toISOString() : null;
+
+      if (nowUtc <= expUtc) {
+        const daysRemaining = Math.max(0, Math.ceil((expUtc - nowUtc) / 86_400));
+        return this.buildEvalResult('active', true, {
+          licenseType: 'subscription',
+          licenseId: p.licenseId,
+          customerName: p.customerName,
+          orgHash: p.orgHash,
+          entitlements: p.entitlements,
+          issuedAt: p.issuedAt,
+          expiresAt: p.expiresAt,
+          daysRemaining,
+          readOnly: false,
+          graceEndsAt: graceEndsIso,
+          graceDaysRemaining: graceDays,
+          trialBurned: anchor.trialBurned,
+          fp,
+          reason: `Subscription active (${daysRemaining}d remaining)`,
+        });
       }
-      const daysRemaining = Math.max(0, Math.ceil((expUtc - nowUtc) / 86_400));
-      return this.buildEvalResult('active', true, {
+
+      if (graceSec > 0 && nowUtc <= graceEndsUtc) {
+        const graceDaysRemaining = Math.max(1, Math.ceil((graceEndsUtc - nowUtc) / 86_400));
+        return this.buildEvalResult('grace_period', true, {
+          licenseType: 'subscription',
+          licenseId: p.licenseId,
+          customerName: p.customerName,
+          orgHash: p.orgHash,
+          entitlements: p.entitlements,
+          issuedAt: p.issuedAt,
+          expiresAt: p.expiresAt,
+          daysRemaining: 0,
+          readOnly: false,
+          graceEndsAt: graceEndsIso,
+          graceDaysRemaining,
+          trialBurned: anchor.trialBurned,
+          fp,
+          reason: `Subscription in grace period (${graceDaysRemaining}d remaining)`,
+        });
+      }
+
+      if (this.manifest.postGraceMode === 'read_only') {
+        return this.buildEvalResult('expired_read_only', false, {
+          licenseType: 'subscription',
+          licenseId: p.licenseId,
+          customerName: p.customerName,
+          orgHash: p.orgHash,
+          entitlements: p.entitlements,
+          issuedAt: p.issuedAt,
+          expiresAt: p.expiresAt,
+          daysRemaining: 0,
+          readOnly: true,
+          graceEndsAt: graceEndsIso ?? p.expiresAt,
+          graceDaysRemaining: 0,
+          trialBurned: anchor.trialBurned,
+          fp,
+          reason: 'Subscription license and grace period expired (read-only mode)',
+        });
+      }
+
+      return this.buildEvalResult('expired', false, {
         licenseType: 'subscription',
         licenseId: p.licenseId,
         customerName: p.customerName,
         orgHash: p.orgHash,
-        entitlements: p.entitlements,
         issuedAt: p.issuedAt,
         expiresAt: p.expiresAt,
-        daysRemaining,
+        daysRemaining: 0,
+        readOnly: false,
+        graceEndsAt: graceEndsIso,
+        graceDaysRemaining: 0,
+        clockTampered,
         trialBurned: anchor.trialBurned,
         fp,
-        reason: `Subscription active (${daysRemaining}d remaining)`,
+        reason:
+          graceSec > 0
+            ? 'Subscription license and grace period expired'
+            : 'Subscription license expired (zero grace period)',
       });
     }
 
@@ -441,6 +520,9 @@ export class LicenseEngine<
       expiresAt?: string | null;
       trialEndsAt?: string | null;
       daysRemaining?: number;
+      readOnly?: boolean;
+      graceEndsAt?: string | null;
+      graceDaysRemaining?: number;
       clockTampered?: boolean;
       trialBurned?: boolean;
     },
@@ -458,6 +540,9 @@ export class LicenseEngine<
       expiresAt: extra.expiresAt ?? null,
       trialEndsAt: extra.trialEndsAt ?? null,
       daysRemaining: extra.daysRemaining ?? 0,
+      readOnly: extra.readOnly ?? false,
+      graceEndsAt: extra.graceEndsAt ?? null,
+      graceDaysRemaining: extra.graceDaysRemaining ?? 0,
       clockTampered: extra.clockTampered ?? false,
       trialBurned: extra.trialBurned ?? false,
       stationFingerprint: extra.fp.stationFingerprint,

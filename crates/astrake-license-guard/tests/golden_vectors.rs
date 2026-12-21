@@ -84,9 +84,9 @@ fn golden_vectors_match_typescript_byte_for_byte() {
     .expect("valid config");
 
     let guard = LicenseGuard::with_stores(
-        cfg,
+        cfg.clone(),
         vec![Box::new(MemoryAnchorStore::default())],
-        Some(fp),
+        Some(fp.clone()),
     );
     let now_utc = sl["nowUtc"].as_i64().unwrap();
     let ev = guard.evaluate::<SampleEntitlements>(
@@ -97,6 +97,9 @@ fn golden_vectors_match_typescript_byte_for_byte() {
     );
     assert!(ev.valid, "Expected valid license, got: {} ({})", ev.status, ev.reason);
     assert_eq!(ev.status, "active");
+    assert!(!ev.read_only);
+    assert_eq!(ev.grace_ends_at, None);
+    assert_eq!(ev.grace_days_remaining, 0);
     let ents = ev.entitlements.unwrap();
     assert_eq!(ents.max_units, 42);
     assert_eq!(ents.tier, "PRO");
@@ -111,4 +114,69 @@ fn golden_vectors_match_typescript_byte_for_byte() {
     assert!(!rolled_back.valid);
     assert_eq!(rolled_back.status, "clock_tampered");
     assert!(rolled_back.clock_tampered);
+
+    // 6. Subscription grace & post-grace read-only parity vectors
+    let grace_cases = vectors["subscriptionGraceCases"]
+        .as_array()
+        .expect("subscriptionGraceCases array present");
+    assert_eq!(grace_cases.len(), 4);
+    for gc in grace_cases {
+        let name = gc["name"].as_str().unwrap();
+        let grace_days = gc["subscriptionGraceDays"].as_i64().unwrap();
+        let post_grace_ro = gc["postGraceMode"].as_str().unwrap() == "read_only";
+        let g_cfg = cfg
+            .clone()
+            .with_subscription_grace_days(grace_days)
+            .with_post_grace_read_only(post_grace_ro);
+        let g_guard = LicenseGuard::with_stores(
+            g_cfg,
+            vec![Box::new(MemoryAnchorStore::default())],
+            Some(fp.clone()),
+        );
+        if let Some(prior_hw) = gc["priorHighWaterUtc"].as_i64() {
+            let _ = g_guard.evaluate::<SampleEntitlements>(
+                Some(sl["compactToken"].as_str().unwrap()),
+                Some(prior_hw),
+                0,
+                false,
+            );
+        }
+        let g_ev = g_guard.evaluate::<SampleEntitlements>(
+            Some(sl["compactToken"].as_str().unwrap()),
+            Some(gc["nowUtc"].as_i64().unwrap()),
+            0,
+            false,
+        );
+        assert_eq!(g_ev.valid, gc["expectedValid"].as_bool().unwrap(), "case {name}: valid");
+        assert_eq!(
+            g_ev.status,
+            gc["expectedStatus"].as_str().unwrap(),
+            "case {name}: status"
+        );
+        assert_eq!(
+            g_ev.read_only,
+            gc["expectedReadOnly"].as_bool().unwrap(),
+            "case {name}: read_only"
+        );
+        assert_eq!(
+            g_ev.grace_ends_at.as_deref(),
+            gc["expectedGraceEndsAt"].as_str(),
+            "case {name}: grace_ends_at"
+        );
+        assert_eq!(
+            g_ev.grace_days_remaining,
+            gc["expectedGraceDaysRemaining"].as_i64().unwrap(),
+            "case {name}: grace_days_remaining"
+        );
+        assert_eq!(
+            g_ev.entitlements.is_some(),
+            gc["expectedHasEntitlements"].as_bool().unwrap(),
+            "case {name}: entitlements presence"
+        );
+        assert_eq!(
+            g_ev.clock_tampered,
+            gc["expectedClockTampered"].as_bool().unwrap(),
+            "case {name}: clock_tampered"
+        );
+    }
 }

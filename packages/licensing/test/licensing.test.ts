@@ -7,6 +7,7 @@ import {
   LicenseEngine,
   MemoryAnchorStore,
   canonicalizeJson,
+  computeAnchorHmac,
   computeHardwareFingerprintFromRaw,
   decodeLicenseToken,
   decodeRequestToken,
@@ -20,6 +21,8 @@ import {
   runLicenseDoctor,
   scaffoldLicensingFiles,
   validateEntitlementsForManifest,
+  verifyAnchorState,
+  type AnchorState,
 } from '../src/index';
 
 function makeManifest(publicKeyHex: string) {
@@ -216,5 +219,214 @@ describe('@astrake/licensing', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('tampered/rotated anchors: locks unlicensed & trial, heals on valid paid license, migrates via legacyPublicKeysHex', async () => {
+    const oldKp = generateEd25519KeyPair();
+    const newKp = generateEd25519KeyPair();
+    const manifest = makeManifest(newKp.publicKeyHex);
+    const fp = computeHardwareFingerprintFromRaw('os-machine-rot', 'ABCDEF12-3456-7890-ABCD-EF1234567890');
+    const nowSec = Math.floor(Date.parse('2026-12-20T12:00:00.000Z') / 1000);
+    const firstSeenUtc = nowSec - 10 * 86_400;
+    const highWaterUtc = nowSec - 60;
+    const oldTrialIds = ['SMP-TRIAL-001'];
+
+    const oldAnchor: AnchorState = {
+      firstSeenUtc,
+      highWaterUtc,
+      trialBurned: false,
+      consumedTrialIds: oldTrialIds,
+      hmac: computeAnchorHmac(
+        fp.stationFingerprint,
+        oldKp.publicKeyHex,
+        firstSeenUtc,
+        highWaterUtc,
+        false,
+        oldTrialIds,
+      ),
+    };
+    const oldAnchorJson = JSON.stringify(oldAnchor);
+
+    // Prepare valid request & licenses signed under newKp
+    const baseEngine = new LicenseEngine({
+      manifest,
+      anchorStores: [new MemoryAnchorStore()],
+      useOsAnchors: false,
+      nowSec: () => nowSec,
+      fingerprintOverride: fp,
+    });
+    const { request } = baseEngine.createLicenseRequest({
+      stationId: 'rot-1',
+      stationName: 'Rotation Test',
+      appVersion: '0.2.1',
+    });
+
+    const trialLic = issueSignedLicense({
+      manifest,
+      request,
+      licenseType: 'trial',
+      customerName: 'Acme Trial',
+      entitlements: { maxUnits: 4, tier: 'STANDARD', entitledModules: ['CORE'] },
+      privateKey: newKp.privateKey,
+      days: 10,
+      now: new Date(nowSec * 1000),
+    });
+
+    const subLic = issueSignedLicense({
+      manifest,
+      request,
+      licenseType: 'subscription',
+      customerName: 'Acme Paid',
+      entitlements: { maxUnits: 16, tier: 'ENTERPRISE', entitledModules: ['CORE', 'AUDIT'] },
+      privateKey: newKp.privateKey,
+      days: 30,
+      now: new Date(nowSec * 1000),
+    });
+
+    const perpLic = issueSignedLicense({
+      manifest,
+      request,
+      licenseType: 'perpetual',
+      customerName: 'Acme Perpetual',
+      entitlements: { maxUnits: 64, tier: 'ENTERPRISE', entitledModules: ['CORE', 'AUDIT'] },
+      privateKey: newKp.privateKey,
+      now: new Date(nowSec * 1000),
+    });
+
+    const forgedSubLic = issueSignedLicense({
+      manifest: makeManifest(oldKp.publicKeyHex),
+      request,
+      licenseType: 'subscription',
+      customerName: 'Forged Co',
+      entitlements: { maxUnits: 16, tier: 'ENTERPRISE', entitledModules: ['CORE'] },
+      privateKey: oldKp.privateKey,
+      days: 30,
+      now: new Date(nowSec * 1000),
+    });
+
+    const otherFp = computeHardwareFingerprintFromRaw('different-hw', null);
+    const wrongHwSubLic = issueSignedLicense({
+      manifest,
+      request: {
+        ...request,
+        osIdHash: otherFp.osIdHash,
+        boardHash: otherFp.boardHash,
+        stationFingerprint: otherFp.stationFingerprint,
+      },
+      licenseType: 'subscription',
+      customerName: 'Wrong HW',
+      entitlements: { maxUnits: 16, tier: 'ENTERPRISE', entitledModules: ['CORE'] },
+      privateKey: newKp.privateKey,
+      days: 30,
+      now: new Date(nowSec * 1000),
+    });
+
+    // 1. Old-key or corrupted anchor + no license -> tampered
+    const store1 = new MemoryAnchorStore(oldAnchorJson);
+    const engine1 = new LicenseEngine({
+      manifest,
+      anchorStores: [store1],
+      useOsAnchors: false,
+      nowSec: () => nowSec,
+      fingerprintOverride: fp,
+    });
+    const noLicRes = await engine1.evaluate(null);
+    expect(noLicRes.valid).toBe(false);
+    expect(noLicRes.status).toBe('tampered');
+    expect(noLicRes.trialBurned).toBe(true);
+    expect(store1.current).toBe(oldAnchorJson);
+
+    const corruptStore = new MemoryAnchorStore('{not-json');
+    const corruptEngine = new LicenseEngine({
+      manifest,
+      anchorStores: [corruptStore],
+      useOsAnchors: false,
+      nowSec: () => nowSec,
+      fingerprintOverride: fp,
+    });
+    expect((await corruptEngine.evaluate(null)).status).toBe('tampered');
+
+    // 2. Old-key/corrupted anchor + valid signed trial -> STILL tampered
+    const trialOnTampered = await engine1.evaluate(trialLic.compactToken, { isImportCheck: true });
+    expect(trialOnTampered.valid).toBe(false);
+    expect(trialOnTampered.status).toBe('tampered');
+    expect(trialOnTampered.trialBurned).toBe(true);
+    expect(store1.current).toBe(oldAnchorJson);
+
+    // 3. Old-key anchor + forged OR wrong-hardware subscription -> rejected, anchor untouched
+    const forgedRes = await engine1.evaluate(forgedSubLic.compactToken, { isImportCheck: true });
+    expect(forgedRes.valid).toBe(false);
+    expect(forgedRes.status).toBe('invalid');
+    expect(forgedRes.trialBurned).toBe(true);
+    expect(store1.current).toBe(oldAnchorJson);
+
+    const wrongHwRes = await engine1.evaluate(wrongHwSubLic.compactToken, { isImportCheck: true });
+    expect(wrongHwRes.valid).toBe(false);
+    expect(wrongHwRes.status).toBe('hardware_mismatch');
+    expect(wrongHwRes.trialBurned).toBe(true);
+    expect(store1.current).toBe(oldAnchorJson);
+
+    // 4a. Old-key anchor + valid signed subscription -> heals anchor with trialBurned=true
+    const healedSub = await engine1.evaluate(subLic.compactToken, { isImportCheck: true });
+    expect(healedSub.valid).toBe(true);
+    expect(healedSub.status).toBe('active');
+    expect(healedSub.trialBurned).toBe(true);
+    const rewrittenSubAnchor = JSON.parse(store1.current!) as AnchorState;
+    expect(verifyAnchorState(rewrittenSubAnchor, fp.stationFingerprint, newKp.publicKeyHex)).toBe(true);
+    expect(rewrittenSubAnchor.trialBurned).toBe(true);
+
+    // Subsequent evaluation stays active
+    const afterHeal = await engine1.evaluate(subLic.compactToken);
+    expect(afterHeal.valid).toBe(true);
+    expect(afterHeal.status).toBe('active');
+
+    // Removing paid license after recovery returns expired (trial burned), NOT trial_unactivated
+    const afterRemoval = await engine1.evaluate(null);
+    expect(afterRemoval.valid).toBe(false);
+    expect(afterRemoval.status).toBe('expired');
+    expect(afterRemoval.trialBurned).toBe(true);
+
+    // 4b. Corrupted anchor + valid signed perpetual -> heals cleanly with trialBurned=true
+    const perpStore = new MemoryAnchorStore('{corrupt-json');
+    const perpEngine = new LicenseEngine({
+      manifest,
+      anchorStores: [perpStore],
+      useOsAnchors: false,
+      nowSec: () => nowSec,
+      fingerprintOverride: fp,
+    });
+    const healedPerp = await perpEngine.evaluate(perpLic.compactToken, { isImportCheck: true });
+    expect(healedPerp.valid).toBe(true);
+    expect(healedPerp.status).toBe('active');
+    expect(healedPerp.trialBurned).toBe(true);
+    const rewrittenPerpAnchor = JSON.parse(perpStore.current!) as AnchorState;
+    expect(verifyAnchorState(rewrittenPerpAnchor, fp.stationFingerprint, newKp.publicKeyHex)).toBe(true);
+    expect(rewrittenPerpAnchor.trialBurned).toBe(true);
+
+    // 5. legacyPublicKeysHex migrates anchor seamlessly preserving state & re-signing under active key
+    const migrationManifest = defineProductLicenseManifest({
+      ...manifest,
+      publicKeyHex: newKp.publicKeyHex,
+      legacyPublicKeysHex: [oldKp.publicKeyHex.toUpperCase()],
+    });
+    expect(migrationManifest.legacyPublicKeysHex).toEqual([oldKp.publicKeyHex.toLowerCase()]);
+
+    const migrateStore = new MemoryAnchorStore(oldAnchorJson);
+    const migrateEngine = new LicenseEngine({
+      manifest: migrationManifest,
+      anchorStores: [migrateStore],
+      useOsAnchors: false,
+      nowSec: () => nowSec,
+      fingerprintOverride: fp,
+    });
+    const migratedRes = await migrateEngine.evaluate(null);
+    expect(migratedRes.status).toBe('trial_unactivated');
+    expect(migratedRes.daysRemaining).toBe(5);
+    const migratedAnchor = JSON.parse(migrateStore.current!) as AnchorState;
+    expect(verifyAnchorState(migratedAnchor, fp.stationFingerprint, newKp.publicKeyHex)).toBe(true);
+    expect(migratedAnchor.firstSeenUtc).toBe(firstSeenUtc);
+    expect(migratedAnchor.highWaterUtc).toBe(nowSec);
+    expect(migratedAnchor.trialBurned).toBe(false);
+    expect(migratedAnchor.consumedTrialIds).toEqual(oldTrialIds);
   });
 });

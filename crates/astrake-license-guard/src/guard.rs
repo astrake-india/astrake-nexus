@@ -1,5 +1,7 @@
 use crate::canonical::canonicalize_json;
-use crate::clock_guard::{sync_multi_anchors, AnchorStore, OsAnchorStore};
+use crate::clock_guard::{
+    sync_multi_anchors_with_legacy, write_recovered_anchor, AnchorStore, OsAnchorStore,
+};
 use crate::fingerprint::{
     collect_hardware_fingerprint, compute_no_board_fingerprint, HardwareFingerprint,
 };
@@ -213,6 +215,7 @@ pub struct LicenseGuard {
     pub config: ProductLicenseConfig,
     stores: Vec<Box<dyn AnchorStore>>,
     fingerprint_override: Option<HardwareFingerprint>,
+    legacy_public_keys_hex: Vec<String>,
 }
 
 impl LicenseGuard {
@@ -222,6 +225,7 @@ impl LicenseGuard {
             config,
             stores: vec![os_store],
             fingerprint_override: None,
+            legacy_public_keys_hex: Vec::new(),
         }
     }
 
@@ -234,7 +238,23 @@ impl LicenseGuard {
             config,
             stores,
             fingerprint_override,
+            legacy_public_keys_hex: Vec::new(),
         }
+    }
+
+    pub fn with_legacy_public_keys_hex(mut self, keys: Vec<String>) -> Self {
+        let mut normalized = Vec::new();
+        for k in keys {
+            let clean = k.trim().to_ascii_lowercase();
+            if clean.len() == 64
+                && clean.bytes().all(|b| b.is_ascii_hexdigit())
+                && !normalized.contains(&clean)
+            {
+                normalized.push(clean);
+            }
+        }
+        self.legacy_public_keys_hex = normalized;
+        self
     }
 
     pub fn hardware_fingerprint(&self) -> HardwareFingerprint {
@@ -256,7 +276,7 @@ impl LicenseGuard {
         let trimmed = raw_license.map(str::trim).unwrap_or("");
 
         if trimmed.is_empty() {
-            let sync = sync_multi_anchors(
+            let sync = sync_multi_anchors_with_legacy(
                 &self.stores,
                 now_utc,
                 &fp,
@@ -265,6 +285,7 @@ impl LicenseGuard {
                 true,
                 audit_floor_utc,
                 None,
+                &self.legacy_public_keys_hex,
             );
             let trial_ends = sync.anchor.first_seen_utc + self.config.max_trial_days * 86_400;
             if sync.tampered_anchors {
@@ -357,7 +378,11 @@ impl LicenseGuard {
             };
 
         let is_trial = signed_val.payload.license_type == "trial";
-        let sync = sync_multi_anchors(
+        let is_paid_license = matches!(
+            signed_val.payload.license_type.as_str(),
+            "subscription" | "perpetual"
+        );
+        let sync = sync_multi_anchors_with_legacy(
             &self.stores,
             now_utc,
             &fp,
@@ -366,8 +391,9 @@ impl LicenseGuard {
             is_trial,
             audit_floor_utc,
             None,
+            &self.legacy_public_keys_hex,
         );
-        if sync.tampered_anchors {
+        if sync.tampered_anchors && (is_trial || !is_paid_license) {
             return LicenseEvaluation {
                 valid: false,
                 status: "tampered".to_string(),
@@ -385,6 +411,8 @@ impl LicenseGuard {
                 reason: "License anti-tamper anchor verification failed".to_string(),
             };
         }
+        let recovering_from_tamper = sync.tampered_anchors && is_paid_license;
+        let effective_trial_burned = sync.anchor.trial_burned || recovering_from_tamper;
 
         let p = &signed_val.payload;
         let fail = |status: &str, reason: String, trial_burned: bool| LicenseEvaluation {
@@ -411,7 +439,7 @@ impl LicenseGuard {
                     "License productCode \"{}\" does not match \"{}\"",
                     p.product_code, self.config.product_code
                 ),
-                sync.anchor.trial_burned,
+                effective_trial_burned,
             );
         }
 
@@ -421,13 +449,13 @@ impl LicenseGuard {
                 return fail(
                     "invalid",
                     format!("Failed serializing payload: {e}"),
-                    sync.anchor.trial_burned,
+                    effective_trial_burned,
                 )
             }
         };
 
         if let Err(err) = verify_signed_license_raw(&self.config, &raw_payload_val, &signed_val.signature) {
-            return fail("invalid", err, sync.anchor.trial_burned);
+            return fail("invalid", err, effective_trial_burned);
         }
 
         let typed_entitlements: T = match serde_json::from_value(p.entitlements.clone()) {
@@ -436,7 +464,7 @@ impl LicenseGuard {
                 return fail(
                     "invalid",
                     format!("Invalid entitlements structure: {err}"),
-                    sync.anchor.trial_burned,
+                    effective_trial_burned,
                 )
             }
         };
@@ -456,7 +484,7 @@ impl LicenseGuard {
             return fail(
                 "hardware_mismatch",
                 "License is bound to a different hardware fingerprint".to_string(),
-                sync.anchor.trial_burned,
+                effective_trial_burned,
             );
         }
 
@@ -464,23 +492,23 @@ impl LicenseGuard {
             return fail(
                 "clock_tampered",
                 "System clock rollback detected — restore system clock".to_string(),
-                sync.anchor.trial_burned,
+                effective_trial_burned,
             );
         }
 
         let issued_utc = match parse_iso8601_utc_secs(&p.issued_at) {
             Some(v) => v,
-            None => return fail("invalid", "Invalid issuedAt".to_string(), sync.anchor.trial_burned),
+            None => return fail("invalid", "Invalid issuedAt".to_string(), effective_trial_burned),
         };
         let not_before_utc = match parse_iso8601_utc_secs(&p.not_before) {
             Some(v) => v,
-            None => return fail("invalid", "Invalid notBefore".to_string(), sync.anchor.trial_burned),
+            None => return fail("invalid", "Invalid notBefore".to_string(), effective_trial_burned),
         };
         if now_utc < not_before_utc - self.config.clock_tolerance_secs {
             return fail(
                 "clock_tampered",
                 "System clock is earlier than license notBefore window".to_string(),
-                sync.anchor.trial_burned,
+                effective_trial_burned,
             );
         }
 
@@ -543,7 +571,7 @@ impl LicenseGuard {
                         return fail(
                             "invalid",
                             "Subscription requires expiresAt".to_string(),
-                            sync.anchor.trial_burned,
+                            effective_trial_burned,
                         )
                     }
                 };
@@ -551,7 +579,17 @@ impl LicenseGuard {
                     return fail(
                         "expired",
                         "Subscription license expired".to_string(),
-                        sync.anchor.trial_burned,
+                        effective_trial_burned,
+                    );
+                }
+                if recovering_from_tamper {
+                    write_recovered_anchor(
+                        &self.stores,
+                        now_utc,
+                        issued_utc,
+                        audit_floor_utc,
+                        &fp,
+                        &pubkey_hex,
                     );
                 }
                 let days_rem = ((exp_utc - now_utc + 86_399) / 86_400).max(0);
@@ -567,7 +605,7 @@ impl LicenseGuard {
                     trial_ends_at: None,
                     days_remaining: days_rem,
                     clock_tampered: false,
-                    trial_burned: sync.anchor.trial_burned,
+                    trial_burned: effective_trial_burned,
                     station_fingerprint: fp.station_fingerprint,
                     reason: format!("Subscription active ({days_rem}d remaining)"),
                 }
@@ -577,7 +615,17 @@ impl LicenseGuard {
                     return fail(
                         "invalid",
                         "Perpetual license must have null expiresAt".to_string(),
-                        sync.anchor.trial_burned,
+                        effective_trial_burned,
+                    );
+                }
+                if recovering_from_tamper {
+                    write_recovered_anchor(
+                        &self.stores,
+                        now_utc,
+                        issued_utc,
+                        audit_floor_utc,
+                        &fp,
+                        &pubkey_hex,
                     );
                 }
                 LicenseEvaluation {
@@ -592,7 +640,7 @@ impl LicenseGuard {
                     trial_ends_at: None,
                     days_remaining: 36500,
                     clock_tampered: false,
-                    trial_burned: sync.anchor.trial_burned,
+                    trial_burned: effective_trial_burned,
                     station_fingerprint: fp.station_fingerprint,
                     reason: "Perpetual license active".to_string(),
                 }
@@ -600,7 +648,7 @@ impl LicenseGuard {
             other => fail(
                 "invalid",
                 format!("Unknown licenseType \"{other}\""),
-                sync.anchor.trial_burned,
+                effective_trial_burned,
             ),
         }
     }

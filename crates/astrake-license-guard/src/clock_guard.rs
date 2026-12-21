@@ -242,9 +242,46 @@ pub fn sync_multi_anchors(
     audit_floor_utc: i64,
     extra_consumed_trial_id: Option<&str>,
 ) -> SyncAnchorResult {
+    sync_multi_anchors_with_legacy(
+        stores,
+        now_utc,
+        fp,
+        pubkey_hex,
+        clock_tolerance_secs,
+        is_trial_context,
+        audit_floor_utc,
+        extra_consumed_trial_id,
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sync_multi_anchors_with_legacy(
+    stores: &[Box<dyn AnchorStore>],
+    now_utc: i64,
+    fp: &HardwareFingerprint,
+    pubkey_hex: &str,
+    clock_tolerance_secs: i64,
+    is_trial_context: bool,
+    audit_floor_utc: i64,
+    extra_consumed_trial_id: Option<&str>,
+    legacy_pubkey_hexes: &[String],
+) -> SyncAnchorResult {
     let mut raw_candidates = Vec::new();
     for store in stores {
         raw_candidates.extend(store.read_anchors());
+    }
+
+    let mut candidate_keys: Vec<String> = Vec::with_capacity(1 + legacy_pubkey_hexes.len());
+    let active_lower = pubkey_hex.trim().to_ascii_lowercase();
+    if !active_lower.is_empty() {
+        candidate_keys.push(active_lower);
+    }
+    for k in legacy_pubkey_hexes {
+        let lower = k.trim().to_ascii_lowercase();
+        if !lower.is_empty() && !candidate_keys.contains(&lower) {
+            candidate_keys.push(lower);
+        }
     }
 
     let no_board_fp = fp
@@ -257,11 +294,13 @@ pub fn sync_multi_anchors(
     for raw in raw_candidates {
         match serde_json::from_str::<AnchorState>(raw.trim()) {
             Ok(parsed) => {
-                let ok = verify_anchor_hmac(&parsed, &fp.station_fingerprint, pubkey_hex)
-                    || no_board_fp
-                        .as_deref()
-                        .map(|nbf| verify_anchor_hmac(&parsed, nbf, pubkey_hex))
-                        .unwrap_or(false);
+                let ok = candidate_keys.iter().any(|key| {
+                    verify_anchor_hmac(&parsed, &fp.station_fingerprint, key)
+                        || no_board_fp
+                            .as_deref()
+                            .map(|nbf| verify_anchor_hmac(&parsed, nbf, key))
+                            .unwrap_or(false)
+                });
                 if ok {
                     valid.push(parsed);
                 } else {
@@ -337,4 +376,39 @@ pub fn sync_multi_anchors(
         clock_tampered,
         tampered_anchors,
     }
+}
+
+pub fn write_recovered_anchor(
+    stores: &[Box<dyn AnchorStore>],
+    now_utc: i64,
+    issued_utc: i64,
+    audit_floor_utc: i64,
+    fp: &HardwareFingerprint,
+    pubkey_hex: &str,
+) -> AnchorState {
+    let first_seen_utc = now_utc.min(issued_utc);
+    let high_water_utc = now_utc.max(audit_floor_utc).max(issued_utc);
+    let trial_burned = true;
+    let consumed_trial_ids: Vec<String> = Vec::new();
+    let hmac = compute_anchor_hmac(
+        &fp.station_fingerprint,
+        pubkey_hex,
+        first_seen_utc,
+        high_water_utc,
+        trial_burned,
+        &consumed_trial_ids,
+    );
+    let recovered = AnchorState {
+        first_seen_utc,
+        high_water_utc,
+        trial_burned,
+        consumed_trial_ids,
+        hmac,
+    };
+    if let Ok(json_str) = serde_json::to_string(&recovered) {
+        for store in stores {
+            store.write_anchor(&json_str, &recovered);
+        }
+    }
+    recovered
 }

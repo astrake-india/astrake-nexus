@@ -42,6 +42,7 @@ export const ProductLicenseManifestSchema = z.object({
     .min(1)
     .default(['COMMERCIAL', 'OTHER']),
   publicKeyHex: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  legacyPublicKeysHex: z.array(z.string().regex(/^[0-9a-fA-F]{64}$/)).optional(),
   maxTrialDays: z.number().int().min(1).max(90).default(15),
   clockToleranceSecs: z.number().int().min(60).max(86400).default(3600),
   minAppVersion: z.string().min(1).default('0.1.0'),
@@ -58,9 +59,14 @@ export function defineProductLicenseManifest(
   input: ProductLicenseManifestInput,
 ): ProductLicenseManifest {
   const parsed = ProductLicenseManifestSchema.parse(input);
+  const legacyPublicKeysHex =
+    parsed.legacyPublicKeysHex !== undefined
+      ? Array.from(new Set(parsed.legacyPublicKeysHex.map((k) => k.toLowerCase())))
+      : undefined;
   return {
     ...parsed,
     publicKeyHex: parsed.publicKeyHex.toLowerCase(),
+    ...(legacyPublicKeysHex !== undefined ? { legacyPublicKeysHex } : {}),
     domainPrefix: parsed.domainPrefix.endsWith(':')
       ? parsed.domainPrefix
       : `${parsed.domainPrefix}:`,

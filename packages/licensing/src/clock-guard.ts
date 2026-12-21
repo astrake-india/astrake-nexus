@@ -218,6 +218,7 @@ export async function syncMultiAnchors(params: {
   nowUtc: number;
   fingerprint: StationHardwareFactors;
   publicKeyHex: string;
+  legacyPublicKeysHex?: string[];
   clockToleranceSecs: number;
   isTrialContext: boolean;
   auditFloorUtc?: number;
@@ -228,11 +229,16 @@ export async function syncMultiAnchors(params: {
     nowUtc,
     fingerprint,
     publicKeyHex,
+    legacyPublicKeysHex,
     clockToleranceSecs,
     isTrialContext,
     auditFloorUtc = 0,
     extraConsumedTrialId,
   } = params;
+
+  const candidatePubKeys = Array.from(
+    new Set([publicKeyHex, ...(legacyPublicKeysHex ?? [])].map((k) => k.trim().toLowerCase()).filter(Boolean)),
+  );
 
   const rawCandidates: string[] = [];
   for (const store of stores) {
@@ -248,10 +254,12 @@ export async function syncMultiAnchors(params: {
   for (const raw of rawCandidates) {
     try {
       const parsed = JSON.parse(raw.trim()) as AnchorState;
-      if (
-        verifyAnchorState(parsed, fingerprint.stationFingerprint, publicKeyHex) ||
-        (noBoardFp !== null && verifyAnchorState(parsed, noBoardFp, publicKeyHex))
-      ) {
+      const isValid = candidatePubKeys.some(
+        (key) =>
+          verifyAnchorState(parsed, fingerprint.stationFingerprint, key) ||
+          (noBoardFp !== null && verifyAnchorState(parsed, noBoardFp, key)),
+      );
+      if (isValid) {
         valid.push(parsed);
       } else {
         anyCorrupt = true;
@@ -316,4 +324,43 @@ export async function syncMultiAnchors(params: {
   }
 
   return { anchor: merged, clockTampered, tamperedAnchors };
+}
+
+export async function writeRecoveredAnchor(params: {
+  stores: AnchorStore[];
+  nowUtc: number;
+  issuedUtc: number;
+  auditFloorUtc?: number;
+  fingerprint: StationHardwareFactors;
+  publicKeyHex: string;
+}): Promise<AnchorState> {
+  const { stores, nowUtc, issuedUtc, auditFloorUtc = 0, fingerprint, publicKeyHex } = params;
+  const firstSeenUtc = Math.min(nowUtc, issuedUtc);
+  const highWaterUtc = Math.max(nowUtc, auditFloorUtc, issuedUtc);
+  const trialBurned = true;
+  const consumedTrialIds: string[] = [];
+  const hmac = computeAnchorHmac(
+    fingerprint.stationFingerprint,
+    publicKeyHex,
+    firstSeenUtc,
+    highWaterUtc,
+    trialBurned,
+    consumedTrialIds,
+  );
+  const recovered: AnchorState = {
+    firstSeenUtc,
+    highWaterUtc,
+    trialBurned,
+    consumedTrialIds,
+    hmac,
+  };
+  const jsonStr = JSON.stringify(recovered);
+  for (const store of stores) {
+    try {
+      await store.writeAnchor(jsonStr, recovered);
+    } catch {
+      // best-effort anchor write
+    }
+  }
+  return recovered;
 }

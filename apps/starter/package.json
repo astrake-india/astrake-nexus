@@ -1,6 +1,6 @@
 {
   "name": "@astrake-nexus/starter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Minimal golden reference consumer app integrating @astrake/licensing with @astrake/server.",
   "type": "module",

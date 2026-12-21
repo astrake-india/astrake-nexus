@@ -3,6 +3,7 @@ import {
   FileAnchorStore,
   OsAnchorStore,
   syncMultiAnchors,
+  writeRecoveredAnchor,
   type AnchorState,
   type AnchorStore,
 } from './clock-guard';
@@ -117,6 +118,7 @@ export class LicenseEngine<
         nowUtc,
         fingerprint: fp,
         publicKeyHex: pubKeyHex,
+        legacyPublicKeysHex: this.manifest.legacyPublicKeysHex,
         clockToleranceSecs: this.manifest.clockToleranceSecs,
         isTrialContext: true,
         auditFloorUtc: opts.auditFloorUtc,
@@ -167,6 +169,7 @@ export class LicenseEngine<
         nowUtc,
         fingerprint: fp,
         publicKeyHex: pubKeyHex,
+        legacyPublicKeysHex: this.manifest.legacyPublicKeysHex,
         clockToleranceSecs: this.manifest.clockToleranceSecs,
         isTrialContext: false,
         auditFloorUtc: opts.auditFloorUtc,
@@ -186,6 +189,7 @@ export class LicenseEngine<
       nowUtc,
       fingerprint: fp,
       publicKeyHex: pubKeyHex,
+      legacyPublicKeysHex: this.manifest.legacyPublicKeysHex,
       clockToleranceSecs: this.manifest.clockToleranceSecs,
       isTrialContext: isTrial,
       auditFloorUtc: opts.auditFloorUtc,
@@ -193,17 +197,43 @@ export class LicenseEngine<
     });
 
     if (tamperedAnchors) {
-      return this.buildEvalResult('tampered', false, {
-        licenseType: p.licenseType,
-        licenseId: p.licenseId,
-        customerName: p.customerName,
-        orgHash: p.orgHash,
-        issuedAt: p.issuedAt,
-        expiresAt: p.expiresAt,
-        trialBurned: true,
+      const isPaidLicense = p.licenseType === 'subscription' || p.licenseType === 'perpetual';
+      if (isTrial || !isPaidLicense) {
+        return this.buildEvalResult('tampered', false, {
+          licenseType: p.licenseType,
+          licenseId: p.licenseId,
+          customerName: p.customerName,
+          orgHash: p.orgHash,
+          issuedAt: p.issuedAt,
+          expiresAt: p.expiresAt,
+          trialBurned: true,
+          fp,
+          reason: 'License anti-tamper anchor verification failed',
+        });
+      }
+
+      const recoveryResult = this.validateSignedPayload(
+        signed,
         fp,
-        reason: 'License anti-tamper anchor verification failed',
+        nowUtc,
+        { ...anchor, trialBurned: true },
+        clockTampered,
+        Boolean(opts.isImportCheck),
+      );
+      if (!recoveryResult.valid) {
+        return recoveryResult;
+      }
+
+      const issuedUtc = parseIsoUtcSecs(p.issuedAt) ?? nowUtc;
+      await writeRecoveredAnchor({
+        stores: this.anchorStores,
+        nowUtc,
+        issuedUtc,
+        auditFloorUtc: opts.auditFloorUtc,
+        fingerprint: fp,
+        publicKeyHex: pubKeyHex,
       });
+      return { ...recoveryResult, trialBurned: true };
     }
 
     return this.validateSignedPayload(

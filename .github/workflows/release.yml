@@ -69,27 +69,21 @@ jobs:
         working-directory: packages/licensing
         run: |
           tgz="$(ls -1 ./*.tgz | head -n 1)"
-          if ! npm publish "$tgz" --provenance --access public; then
-            npm stage publish "$tgz" --provenance --access public
-          fi
+          npm publish "$tgz" --provenance --access public
           rm -f ./*.tgz
 
       - name: Publish @astrake/nexus-mcp to npm (OIDC)
         working-directory: packages/mcp
         run: |
           tgz="$(ls -1 ./*.tgz | head -n 1)"
-          if ! npm publish "$tgz" --provenance --access public; then
-            npm stage publish "$tgz" --provenance --access public
-          fi
+          npm publish "$tgz" --provenance --access public
           rm -f ./*.tgz
 
       - name: Authenticate crates.io via OIDC
         uses: rust-lang/crates-io-auth-action@v1
         id: crates_auth
-        continue-on-error: true
 
       - name: Publish astrake-license-guard to crates.io (OIDC)
-        if: steps.crates_auth.outputs.token != ''
         run: cargo publish -p astrake-license-guard
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates_auth.outputs.token }}

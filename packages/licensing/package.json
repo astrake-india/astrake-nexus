@@ -1,6 +1,6 @@
 {
   "name": "@astrake/licensing",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Multi-product RFC 8032 Ed25519 air-gapped licensing SDK, SMBIOS+OS hardware fingerprinting, multi-anchor clock-tamper guard, and declarative product manifest CLI.",
   "author": "Astrake India <office@astrake.com>",
   "license": "MIT",

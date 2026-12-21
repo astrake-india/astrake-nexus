@@ -57,6 +57,13 @@
       "type": "string",
       "pattern": "^[0-9a-fA-F]{64}$"
     },
+    "legacyPublicKeysHex": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F]{64}$"
+      }
+    },
     "maxTrialDays": {
       "default": 15,
       "type": "integer",

@@ -5,8 +5,9 @@ pub mod guard;
 
 pub use canonical::{canonical_sort_value, canonicalize_json};
 pub use clock_guard::{
-    compute_anchor_hmac, sync_multi_anchors, verify_anchor_hmac, AnchorState, AnchorStore,
-    FileAnchorStore, MemoryAnchorStore, OsAnchorStore, SyncAnchorResult,
+    compute_anchor_hmac, sync_multi_anchors, sync_multi_anchors_with_legacy, verify_anchor_hmac,
+    write_recovered_anchor, AnchorState, AnchorStore, FileAnchorStore, MemoryAnchorStore,
+    OsAnchorStore, SyncAnchorResult,
 };
 pub use fingerprint::{
     collect_hardware_fingerprint, compute_fingerprint_from_raw, compute_no_board_fingerprint,

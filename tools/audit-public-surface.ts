@@ -7,6 +7,8 @@ const ROOT = resolve(import.meta.dir, '..');
 // Construct forbidden tokens dynamically so this audit file itself never false-positives
 const FORBIDDEN_TOKENS = [
   ['nexus.', 'astrake.com'].join(''),
+  ['nexus.', 'astrake.in'].join(''),
+  ['downloads.', 'astrake.com'].join(''),
   ['updates.', 'astrake.com'].join(''),
   ['_astrake_', 'upload'].join(''),
   ['aa', 'panel'].join(''),
@@ -24,6 +26,8 @@ const FORBIDDEN_TOKENS = [
   ['wac', 'lic'].join(''),
   ['wac', 'req'].join(''),
   ['are', 'nea'].join(''),
+  ['arn', 'lic'].join(''),
+  ['arn', 'req'].join(''),
   ['wac-', 'audiod'].join(''),
   ['wac-', 'server'].join(''),
   ['wac-', 'desktop'].join(''),
